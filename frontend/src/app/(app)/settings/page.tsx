@@ -374,7 +374,7 @@ function OrganizationBrandingSection() {
         const raw = ref ? localStorage.getItem(`sb-${ref}-auth-token`) : null;
         const token = raw ? JSON.parse(raw)?.access_token : null;
         if (token) {
-          await fetch(`${API_URL}/v1/users/me/branding`, {
+          await fetch(`${API_URL}/users/me/branding`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify(branding),
@@ -588,7 +588,9 @@ export default function SettingsPage() {
         if (profileData) {
           setName(profileData.name || '');
           setCompany(profileData.company || '');
-          setRole(profileData.role || '');
+          // The editable "Role / Title" field maps to job_title, not the
+          // access-control `role` column (which stores 'admin' for admins).
+          setRole(profileData.job_title || '');
         }
       } catch {
         // Silently fail; form fields stay empty

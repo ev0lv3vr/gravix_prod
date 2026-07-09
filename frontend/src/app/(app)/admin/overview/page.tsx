@@ -15,24 +15,13 @@ import {
 } from '@/components/admin/AdminDashboardPrimitives';
 import { Card } from '@/components/ui/card';
 import { api } from '@/lib/api';
+import { useAdminRange } from '../useAdminRange';
 
 type OverviewMetrics = Awaited<ReturnType<typeof api.getAdminMetricsOverview>>;
 type EngagementMetrics = Awaited<ReturnType<typeof api.getAdminMetricsEngagement>>;
 type AiMetrics = Awaited<ReturnType<typeof api.getAdminMetricsAiEngine>>;
 type KnowledgeMetrics = Awaited<ReturnType<typeof api.getAdminMetricsKnowledge>>;
 type SystemMetrics = Awaited<ReturnType<typeof api.getAdminMetricsSystem>>;
-
-function readRange() {
-  if (typeof window === 'undefined') {
-    return { range: '7d', startDate: undefined, endDate: undefined };
-  }
-  const params = new URLSearchParams(window.location.search);
-  return {
-    range: params.get('range') || '7d',
-    startDate: params.get('start_date') || undefined,
-    endDate: params.get('end_date') || undefined,
-  };
-}
 
 function formatPercent(n: number | null | undefined) {
   if (n == null || Number.isNaN(n)) return '-';
@@ -57,20 +46,13 @@ function formatTime(value: string | null | undefined) {
 }
 
 export default function AdminOverviewPage() {
-  const [{ range, startDate, endDate }, setWindow] = useState(readRange);
+  const { range, startDate, endDate } = useAdminRange();
   const [overview, setOverview] = useState<OverviewMetrics | null>(null);
   const [engagement, setEngagement] = useState<EngagementMetrics | null>(null);
   const [ai, setAi] = useState<AiMetrics | null>(null);
   const [knowledge, setKnowledge] = useState<KnowledgeMetrics | null>(null);
   const [system, setSystem] = useState<SystemMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const sync = () => setWindow(readRange());
-    sync();
-    window.addEventListener('popstate', sync);
-    return () => window.removeEventListener('popstate', sync);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;

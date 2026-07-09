@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # Email
     from_email: str = "noreply@gravix.com"
     resend_api_key: str = ""
+    # Shared secret for the inbound-email webhook. When set, requests must carry
+    # a matching X-Webhook-Secret header; leave empty only in non-prod.
+    email_inbound_secret: str = ""
 
     # Cron
     cron_secret: str = ""

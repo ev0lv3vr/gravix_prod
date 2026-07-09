@@ -40,12 +40,14 @@ def _generate_generic_8d_html(investigation: dict, actions: list[dict]) -> str:
             return "<p><em>No actions recorded</em></p>"
         rows = ""
         for action in action_list:
+            owner = (action.get('owner_user_id') or 'N/A')[:8]
+            status_val = action.get('status') or 'open'
             rows += f"""
             <tr>
                 <td>{action.get('description', 'N/A')}</td>
-                <td>{action.get('owner_user_id', 'N/A')[:8]}</td>
+                <td>{owner}</td>
                 <td>{_format_date(action.get('due_date'))}</td>
-                <td><span class="status-{action.get('status', 'open')}">{action.get('status', 'open').upper()}</span></td>
+                <td><span class="status-{status_val}">{status_val.upper()}</span></td>
             </tr>
             """
         return f"""
@@ -62,10 +64,10 @@ def _generate_generic_8d_html(investigation: dict, actions: list[dict]) -> str:
     if investigation.get("root_causes"):
         root_causes_html = "<ol class='root-causes'>"
         for cause in investigation["root_causes"]:
-            confidence = cause.get("confidence", 0)
+            confidence = cause.get("confidence") or 0
             root_causes_html += f"""
             <li>
-                <strong>{cause.get('cause', 'N/A')}</strong> 
+                <strong>{cause.get('cause', 'N/A')}</strong>
                 <span class="confidence">(Confidence: {confidence:.2%})</span>
                 <p>{cause.get('explanation', '')}</p>
             </li>
@@ -352,7 +354,7 @@ def _generate_vda_8d_html(investigation: dict, actions: list[dict]) -> str:
     root_causes_html = ""
     if investigation.get("root_causes"):
         root_causes_html = "<ol>" + "".join(
-            f"<li><strong>{c.get('cause','')}</strong> — {c.get('explanation','')} (Conf: {c.get('confidence',0):.0%})</li>"
+            f"<li><strong>{c.get('cause','')}</strong> — {c.get('explanation','')} (Conf: {(c.get('confidence') or 0):.0%})</li>"
             for c in investigation["root_causes"]
         ) + "</ol>"
     else:
@@ -436,7 +438,7 @@ def _generate_toyota_a3_html(investigation: dict, actions: list[dict]) -> str:
 
     root = "<em>Pending</em>"
     if investigation.get("root_causes"):
-        items = "".join(f"<li>{c.get('cause','')} <span style='color:#888'>({c.get('confidence',0):.0%})</span></li>" for c in investigation["root_causes"][:3])
+        items = "".join(f"<li>{c.get('cause','')} <span style='color:#888'>({(c.get('confidence') or 0):.0%})</span></li>" for c in investigation["root_causes"][:3])
         root = f"<ol style='margin:2px 0 2px 16px;padding:0;'>{items}</ol>"
 
     follow_up = investigation.get("lessons_learned") or "Define follow-up checks and standard work updates."
@@ -503,7 +505,7 @@ def _generate_as9100_capa_html(investigation: dict, actions: list[dict]) -> str:
     root_html = "<p><em>Root cause analysis pending</em></p>"
     if investigation.get("root_causes"):
         root_html = "<ol>" + "".join(
-            f"<li><strong>{c.get('cause','')}</strong> — {c.get('explanation','')} ({c.get('confidence',0):.0%})</li>"
+            f"<li><strong>{c.get('cause','')}</strong> — {c.get('explanation','')} ({(c.get('confidence') or 0):.0%})</li>"
             for c in investigation["root_causes"]
         ) + "</ol>"
 

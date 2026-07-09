@@ -198,7 +198,7 @@ async def analyze_escape_point(
             max_tokens=1024,
             log_meta={"engine": "escape_point", "knowledge_patterns_injected": len(patterns)},
         )
-        logger.info(f"Escape point analysis completed: {result.get('escape_point', 'N/A')[:50]}")
+        logger.info(f"Escape point analysis completed: {(result.get('escape_point') or 'N/A')[:50]}")
         return result
     except Exception as e:
         logger.exception(f"Failed to analyze escape point: {e}")
@@ -243,7 +243,7 @@ async def parse_inbound_email(
             user_prompt=user_prompt,
             max_tokens=1024,
         )
-        logger.info(f"Email parsed: extracted title '{result.get('title', 'N/A')[:50]}'")
+        logger.info(f"Email parsed: extracted title '{(result.get('title') or 'N/A')[:50]}'")
         return result
     except Exception as e:
         logger.exception(f"Failed to parse inbound email: {e}")

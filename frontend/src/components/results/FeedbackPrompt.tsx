@@ -60,7 +60,11 @@ export function FeedbackPrompt({
       was_helpful: wasHelpful,
       root_cause_confirmed: rootCauseConfirmed,
       outcome: outcome || undefined,
-      what_worked: whatWorked || undefined,
+      // The single textarea means "what worked" for positive feedback and
+      // "what could be improved" for negative feedback — route it to the
+      // matching backend field so improvement notes aren't logged as successes.
+      what_worked: wasHelpful ? whatWorked || undefined : undefined,
+      what_didnt_work: !wasHelpful ? whatWorked || undefined : undefined,
       feedback_source: feedbackSource,
     };
 

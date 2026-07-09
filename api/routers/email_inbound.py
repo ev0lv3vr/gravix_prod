@@ -7,6 +7,7 @@ Expected payload is similar to Resend inbound's parsed body.
 """
 
 import base64
+import hmac
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -15,6 +16,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from config import settings
 from database import get_supabase
 
 logger = logging.getLogger(__name__)
@@ -57,6 +59,15 @@ def _extract_structured_data(subject: str, body: str) -> dict:
 @api_router.post("/email-in", include_in_schema=False)
 async def email_inbound(request: Request):
     """Receive Resend inbound email webhook and create a draft investigation."""
+    # When a webhook secret is configured, require it. This endpoint attributes
+    # created investigations to a user based on the (spoofable) from_email, so an
+    # unauthenticated caller could otherwise forge records for any known user.
+    expected_secret = settings.email_inbound_secret
+    if expected_secret:
+        provided = request.headers.get("x-webhook-secret", "")
+        if not hmac.compare_digest(provided, expected_secret):
+            raise HTTPException(status_code=401, detail="Invalid webhook secret")
+
     try:
         payload = await request.json()
     except Exception:
@@ -93,6 +104,7 @@ async def email_inbound(request: Request):
     record = {
         "id": inv_id,
         "user_id": user_id,
+        "created_by": user_id,  # NOT NULL on investigations
         "investigation_number": inv_number,
         "title": (email.subject or "Email Investigation")[:200],
         "status": "open",
@@ -118,13 +130,19 @@ async def email_inbound(request: Request):
                 continue
             try:
                 file_bytes = base64.b64decode(att.content)
+                file_name = att.filename or "attachment"
+                # Column names must match the investigation_attachments schema
+                # (file_name/file_type/file_size_bytes); storage_path is NOT NULL.
+                # Object storage is not wired yet, so record a deterministic
+                # placeholder path pending upload.
                 db.table("investigation_attachments").insert(
                     {
                         "id": str(uuid.uuid4()),
                         "investigation_id": inv_id,
-                        "filename": att.filename or "attachment",
-                        "content_type": att.content_type or "application/octet-stream",
-                        "file_size": len(file_bytes),
+                        "file_name": file_name,
+                        "file_type": att.content_type or "application/octet-stream",
+                        "file_size_bytes": len(file_bytes),
+                        "storage_path": f"inbound/{inv_id}/{file_name}",
                         "uploaded_by": user_id,
                         "created_at": now,
                     }

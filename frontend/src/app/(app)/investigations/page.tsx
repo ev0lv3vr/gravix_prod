@@ -248,18 +248,23 @@ export default function InvestigationsListPage() {
       if (severityFilter !== 'all') params.severity = severityFilter;
       if (search.trim()) params.search = search.trim();
 
+      // Only substitute mock data in development — never present fabricated
+      // investigations as real in production.
+      const useMock = process.env.NODE_ENV === 'development';
       let data: InvestigationListItem[];
       try {
         data = await investigationsApi.list(params);
-      } catch {
-        // Fallback to mock data in development
-        data = MOCK_INVESTIGATIONS;
+      } catch (innerErr) {
+        if (useMock) {
+          data = MOCK_INVESTIGATIONS;
+        } else {
+          throw innerErr;
+        }
       }
       setInvestigations(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load investigations');
-      // Fallback to mock
-      setInvestigations(MOCK_INVESTIGATIONS);
+      setInvestigations(process.env.NODE_ENV === 'development' ? MOCK_INVESTIGATIONS : []);
     } finally {
       setLoading(false);
     }

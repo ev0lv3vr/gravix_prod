@@ -49,9 +49,12 @@ def _usage_from_email(email: str) -> tuple[int, int]:
 
 @router.post("/session")
 async def issue_holdout_test_session(body: IssueTokenRequest, request: Request) -> dict:
-    origin = (request.headers.get("origin") or "") + " " + (request.headers.get("referer") or "")
-    from_preview = (".vercel.app" in origin) or ("localhost" in origin)
-    if not (settings.enable_holdout_test_auth or from_preview):
+    # SECURITY: gate ONLY on the server-controlled flag. The previous
+    # Origin/Referer heuristic was attacker-controllable — anyone could send
+    # `Referer: https://x.vercel.app` to a production instance and mint a valid,
+    # signed session (including an 'enterprise'-plan one). Preview/holdout API
+    # instances must set ENABLE_HOLDOUT_TEST_AUTH=true explicitly.
+    if not settings.enable_holdout_test_auth:
         raise HTTPException(status_code=404, detail="Not found")
 
     email = body.email.lower().strip()

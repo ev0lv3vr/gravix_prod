@@ -76,7 +76,7 @@ def generate_analysis_pdf(analysis: dict, is_free: bool = True) -> bytes:
         sections.append({
             "heading": "Root Causes",
             "items": [
-                f"{rc.get('cause', 'Unknown')} ({int(rc.get('confidence', 0) * 100)}%) — {rc.get('explanation', '')}"
+                f"{rc.get('cause', 'Unknown')} ({int((rc.get('confidence') or 0) * 100)}%) — {rc.get('explanation', '')}"
                 for rc in root_causes
             ],
         })

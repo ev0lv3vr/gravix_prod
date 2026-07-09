@@ -176,6 +176,7 @@ async def get_current_user(
 
 
 async def get_optional_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(
         HTTPBearer(auto_error=False)
     ),
@@ -184,6 +185,8 @@ async def get_optional_user(
     if credentials is None:
         return None
     try:
-        return await get_current_user(credentials)
+        # get_current_user's signature is (request, credentials); passing only
+        # credentials bound it to `request` and 500'd on every authed request.
+        return await get_current_user(request, credentials)
     except HTTPException:
         return None

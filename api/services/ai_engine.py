@@ -125,17 +125,22 @@ async def _call_claude(
                     _write_audit_log(True, parsed)
                     return parsed
                 except json.JSONDecodeError:
-                    # Try to extract JSON from markdown code blocks
-                    if "```json" in text:
-                        json_str = text.split("```json")[1].split("```")[0].strip()
-                        parsed = json.loads(json_str)
-                        _write_audit_log(True, parsed)
-                        return parsed
-                    elif "```" in text:
-                        json_str = text.split("```")[1].split("```")[0].strip()
-                        parsed = json.loads(json_str)
-                        _write_audit_log(True, parsed)
-                        return parsed
+                    # Try to extract JSON from markdown code blocks. A truncated
+                    # or malformed fence must not crash the request — fall back to
+                    # returning the raw text so callers can handle it gracefully.
+                    try:
+                        if "```json" in text:
+                            json_str = text.split("```json")[1].split("```")[0].strip()
+                            parsed = json.loads(json_str)
+                            _write_audit_log(True, parsed)
+                            return parsed
+                        elif "```" in text:
+                            json_str = text.split("```")[1].split("```")[0].strip()
+                            parsed = json.loads(json_str)
+                            _write_audit_log(True, parsed)
+                            return parsed
+                    except (json.JSONDecodeError, IndexError):
+                        pass
                     _write_audit_log(True, {"raw_text": text})
                     return {"raw_text": text}
 

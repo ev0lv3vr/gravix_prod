@@ -4,19 +4,10 @@ export const dynamic = 'force-dynamic';
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { useAdminRange } from '../useAdminRange';
 
 export default function AdminEngagementPage() {
-  const [range, setRange] = useState('7d');
-  const [startDate, setStartDate] = useState<string | undefined>(undefined);
-  const [endDate, setEndDate] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const sp = new URLSearchParams(window.location.search);
-    setRange(sp.get('range') || '7d');
-    setStartDate(sp.get('start_date') || undefined);
-    setEndDate(sp.get('end_date') || undefined);
-  }, []);
+  const { range, startDate, endDate } = useAdminRange();
   const [data, setData] = useState<any>(null);
 
   useEffect(() => {

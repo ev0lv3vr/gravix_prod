@@ -466,9 +466,12 @@ async def _run_visual_analysis(
                 try:
                     visual_data = json.loads(text)
                 except json.JSONDecodeError:
-                    if "```json" in text:
-                        json_str = text.split("```json")[1].split("```")[0].strip()
-                        visual_data = json.loads(json_str)
+                    try:
+                        if "```json" in text:
+                            json_str = text.split("```json")[1].split("```")[0].strip()
+                            visual_data = json.loads(json_str)
+                    except (json.JSONDecodeError, IndexError):
+                        visual_data = {}
             
             # Store in visual_analysis_results table
             va_id = str(uuid.uuid4())

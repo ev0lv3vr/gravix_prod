@@ -201,35 +201,59 @@ jobs:
     name: "Report: PR Comment"
     runs-on: ubuntu-latest
     needs: [converge]
-    if: github.event_name == 'pull_request' || github.event.pull_request.number
+    # converge.yml only runs on `push`, so there is no `pull_request` event
+    # context here — gating on it skipped this job entirely. The post step
+    # below looks the PR up by branch and no-ops when none is open, so this
+    # job can run unconditionally.
+    if: always()
     permissions:
       pull-requests: write
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch holdout check run results
+      - name: Fetch holdout results
         id: holdout
         uses: actions/github-script@v7
         with:
           script: |
-            // Look for the holdout-results check run on this commit
-            const { data: checkRuns } = await github.rest.checks.listForRef({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              ref: context.sha,
-              check_name: 'holdout-results',
-            });
+            // holdout-results is posted by the gravix-holdouts callback as a
+            // COMMIT STATUS (not a check run), and it lands a little after the
+            // converge job completes — so poll the statuses API for it.
+            const maxAttempts = 20;   // 20 × 30s = up to 10 min
+            const delayMs = 30000;
 
-            const run = checkRuns.check_runs[0];
-            if (run) {
-              core.setOutput('score', run.output.title || 'N/A');
-              core.setOutput('summary', run.output.summary || 'No summary available.');
-              core.setOutput('conclusion', run.conclusion || 'unknown');
+            async function findHoldout() {
+              const { data: statuses } = await github.rest.repos.listCommitStatusesForRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: context.sha,
+                per_page: 100,
+              });
+              // listCommitStatusesForRef returns newest-first; take the first
+              // holdout-results entry.
+              return statuses.find(s => s.context === 'holdout-results');
+            }
+
+            let status = null;
+            for (let i = 1; i <= maxAttempts; i++) {
+              status = await findHoldout();
+              if (status && status.state !== 'pending') break;
+              console.log(`Attempt ${i}/${maxAttempts} — holdout-results not final yet, waiting ${delayMs / 1000}s...`);
+              await new Promise(r => setTimeout(r, delayMs));
+            }
+
+            if (status) {
+              const link = status.target_url
+                ? `[View full holdout run](${status.target_url})`
+                : 'No run link available.';
+              core.setOutput('score', status.description || 'N/A');
+              core.setOutput('summary', link);
+              core.setOutput('conclusion', status.state || 'unknown');
               core.setOutput('found', 'true');
             } else {
               core.setOutput('score', 'N/A');
-              core.setOutput('summary', 'Holdout check run not found.');
+              core.setOutput('summary', 'Holdout results not found for this commit.');
               core.setOutput('conclusion', 'unknown');
               core.setOutput('found', 'false');
             }
