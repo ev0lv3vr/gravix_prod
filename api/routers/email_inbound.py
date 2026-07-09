@@ -7,6 +7,7 @@ Expected payload is similar to Resend inbound's parsed body.
 """
 
 import base64
+import hmac
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -15,6 +16,7 @@ from typing import Optional
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
+from config import settings
 from database import get_supabase
 
 logger = logging.getLogger(__name__)
@@ -57,6 +59,15 @@ def _extract_structured_data(subject: str, body: str) -> dict:
 @api_router.post("/email-in", include_in_schema=False)
 async def email_inbound(request: Request):
     """Receive Resend inbound email webhook and create a draft investigation."""
+    # When a webhook secret is configured, require it. This endpoint attributes
+    # created investigations to a user based on the (spoofable) from_email, so an
+    # unauthenticated caller could otherwise forge records for any known user.
+    expected_secret = settings.email_inbound_secret
+    if expected_secret:
+        provided = request.headers.get("x-webhook-secret", "")
+        if not hmac.compare_digest(provided, expected_secret):
+            raise HTTPException(status_code=401, detail="Invalid webhook secret")
+
     try:
         payload = await request.json()
     except Exception:

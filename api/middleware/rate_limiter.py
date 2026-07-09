@@ -61,12 +61,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     """Rate limiting middleware with per-endpoint limits."""
 
     # Rate limit rules: {path_prefix: (requests, window_seconds, key_type)}
+    # Prefixes must match the paths actually registered in main.py (analyze is
+    # mounted at /analyze and /api, specify at /specify, auth at /api/auth/*),
+    # otherwise the limits silently never apply.
     RULES = {
-        "/v1/analyze": (10, 60, "user"),  # 10 req/min per user
-        "/v1/specify": (10, 60, "user"),  # 10 req/min per user
+        "/analyze": (10, 60, "user"),  # 10 req/min per user
+        "/api/analyze": (10, 60, "user"),
+        "/specify": (10, 60, "user"),  # 10 req/min per user
+        "/api/specify": (10, 60, "user"),
         "/v1/stats/public": (60, 60, "ip"),  # 60 req/min per IP
-        "/auth/login": (5, 300, "ip"),  # 5 req/5min per IP (prevent brute force)
-        "/auth/signup": (3, 3600, "ip"),  # 3 req/hour per IP
+        "/api/auth/signin": (5, 300, "ip"),  # 5 req/5min per IP (brute force)
+        "/api/auth/signup": (3, 3600, "ip"),  # 3 req/hour per IP
+        "/api/auth/magic-link": (5, 300, "ip"),  # 5 req/5min per IP
     }
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:

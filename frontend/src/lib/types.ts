@@ -5,6 +5,7 @@ export interface User {
   name?: string;
   company?: string;
   role?: string;
+  job_title?: string;
   plan: 'free' | 'pro' | 'team' | 'enterprise';
   analysesThisMonth: number;
   specsThisMonth: number;

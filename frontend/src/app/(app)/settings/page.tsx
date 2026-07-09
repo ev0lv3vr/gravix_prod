@@ -588,7 +588,9 @@ export default function SettingsPage() {
         if (profileData) {
           setName(profileData.name || '');
           setCompany(profileData.company || '');
-          setRole(profileData.role || '');
+          // The editable "Role / Title" field maps to job_title, not the
+          // access-control `role` column (which stores 'admin' for admins).
+          setRole(profileData.job_title || '');
         }
       } catch {
         // Silently fail; form fields stay empty

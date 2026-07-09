@@ -4,9 +4,87 @@ Each test pins a specific defect that was fixed so it cannot silently regress.
 """
 
 import json
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+
+
+# ---------------------------------------------------------------------------
+# dependencies.get_optional_user — must forward (request, credentials)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_get_optional_user_forwards_request_and_credentials():
+    import dependencies
+    from types import SimpleNamespace
+
+    req = MagicMock()
+    creds = SimpleNamespace(credentials="tok")
+    with patch.object(dependencies, "get_current_user", new=AsyncMock(return_value={"id": "u"})) as gcu:
+        result = await dependencies.get_optional_user(req, creds)
+
+    assert result == {"id": "u"}
+    gcu.assert_awaited_once_with(req, creds)
+
+
+@pytest.mark.asyncio
+async def test_get_optional_user_returns_none_without_credentials():
+    import dependencies
+
+    assert await dependencies.get_optional_user(MagicMock(), None) is None
+
+
+# ---------------------------------------------------------------------------
+# templates — DB columns mapped to API field names
+# ---------------------------------------------------------------------------
+
+def test_template_row_maps_to_api_fields():
+    from routers.templates import _template_common
+
+    row = {
+        "id": "t1",
+        "template_name": "Ford Global 8D",
+        "template_type": "ford_global_8d",
+        "template_config": {"description": "Ford spec", "oem_standard": "Ford"},
+        "is_active": True,
+    }
+    mapped = _template_common(row)
+    assert mapped["name"] == "Ford Global 8D"
+    assert mapped["slug"] == "ford_global_8d"
+    assert mapped["description"] == "Ford spec"
+    assert mapped["oem_standard"] == "Ford"
+
+
+# ---------------------------------------------------------------------------
+# rate limiter — rules must key on real mounted paths
+# ---------------------------------------------------------------------------
+
+def test_rate_limit_rules_match_real_paths():
+    from middleware.rate_limiter import RateLimitMiddleware
+
+    rules = RateLimitMiddleware.RULES
+    assert "/analyze" in rules
+    assert "/specify" in rules
+    assert "/api/auth/signin" in rules
+    assert "/api/auth/signup" in rules
+    # The old non-matching prefixes must be gone.
+    assert "/v1/analyze" not in rules
+    assert "/auth/login" not in rules
+
+
+# ---------------------------------------------------------------------------
+# products.update_product — admin only
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_update_product_requires_admin():
+    from routers.admin import get_admin_user
+    from fastapi import HTTPException
+
+    # get_admin_user is the dependency now guarding update_product.
+    with pytest.raises(HTTPException) as exc:
+        await get_admin_user({"id": "u", "role": "user"})
+    assert exc.value.status_code in (401, 403)
 
 
 # ---------------------------------------------------------------------------
@@ -161,6 +239,58 @@ def test_counter_is_module_level():
 # ---------------------------------------------------------------------------
 # ai_engine — malformed markdown fence must not crash the request
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# feedback_email — follow-ups must not be re-sent
+# ---------------------------------------------------------------------------
+
+class TestFollowupDedup:
+    def _chain(self, data):
+        chain = MagicMock()
+        for m in ("select", "eq", "is_", "gte", "lte", "in_", "update"):
+            getattr(chain, m).return_value = chain
+        result = MagicMock()
+        result.data = data
+        chain.execute.return_value = result
+        return chain
+
+    @pytest.mark.asyncio
+    async def test_pending_query_filters_already_sent_and_marks_sent(self):
+        from services import feedback_email
+
+        analyses_chain = self._chain(
+            [{"id": "an-1", "user_id": "u-1", "material_category": "epoxy",
+              "failure_mode": "delam", "substrate_a": "al", "substrate_b": "pp",
+              "created_at": "2026-07-01T00:00:00+00:00"}]
+        )
+        feedback_chain = self._chain([])  # no existing feedback
+        users_chain = self._chain([{"id": "u-1", "email": "user@example.com"}])
+        update_chain = self._chain([{"id": "an-1"}])
+
+        tables = {
+            "failure_analyses": [analyses_chain, update_chain],
+            "analysis_feedback": [feedback_chain],
+            "users": [users_chain],
+        }
+
+        def table_side_effect(name):
+            return tables[name].pop(0)
+
+        db = MagicMock()
+        db.table.side_effect = table_side_effect
+
+        with patch("services.feedback_email.get_supabase", return_value=db), patch(
+            "services.feedback_email.resend.Emails.send", return_value={"id": "email-1"}
+        ):
+            result = await feedback_email.send_pending_followups()
+
+        # The eligibility query must exclude already-sent follow-ups.
+        analyses_chain.is_.assert_called_with("followup_sent_at", "null")
+        # After sending, the analysis must be marked so it isn't re-sent.
+        marked = update_chain.update.call_args[0][0]
+        assert "followup_sent_at" in marked
+        assert result["sent"] == 1
+
 
 @pytest.mark.asyncio
 async def test_truncated_json_fence_falls_back_to_raw_text():

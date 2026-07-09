@@ -291,22 +291,42 @@ async def list_investigations(
 ):
     """List all investigations for the current user (as creator or team member)."""
     db = get_supabase()
-    
-    # Get investigations where user is creator or has a role
+    uid = user["id"]
+
+    # IMPORTANT: the API connects with the Supabase service-role key, which
+    # BYPASSES RLS. Membership must therefore be enforced in the query itself —
+    # relying on RLS here leaked every tenant's investigations.
+    member_rows = (
+        db.table("investigation_members")
+        .select("investigation_id")
+        .eq("user_id", uid)
+        .execute()
+    )
+    member_ids = [m["investigation_id"] for m in (member_rows.data or []) if m.get("investigation_id")]
+
+    # Visible if the user holds any role on the investigation or is a member.
+    or_clauses = [
+        f"user_id.eq.{uid}",
+        f"created_by.eq.{uid}",
+        f"team_lead_user_id.eq.{uid}",
+        f"champion_user_id.eq.{uid}",
+        f"approver_user_id.eq.{uid}",
+    ]
+    if member_ids:
+        or_clauses.append(f"id.in.({','.join(member_ids)})")
+
     query = db.table("investigations").select(
         "id, investigation_number, title, status, severity, customer_oem, team_lead_user_id, created_at, updated_at"
-    )
-    
+    ).or_(",".join(or_clauses))
+
     # Apply filters
     if status_filter:
         query = query.eq("status", status_filter)
     if severity_filter:
         query = query.eq("severity", severity_filter)
-    
-    # Get all investigations where user is involved
-    # (RLS policy will filter based on team membership)
+
     result = query.order("created_at", desc=True).limit(100).execute()
-    
+
     return [InvestigationListItem(**item) for item in result.data]
 
 

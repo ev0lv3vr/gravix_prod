@@ -451,13 +451,20 @@ async def send_guided_message(
     if data.photo_urls:
         from config import settings
 
-        supabase_host = settings.supabase_url.replace("https://", "").replace("http://", "")
+        supabase_host = (
+            settings.supabase_url.replace("https://", "").replace("http://", "")
+            .rstrip("/")
+            .split("/")[0]
+            .lower()
+        )
         image_blocks: list[dict] = []
 
         for photo_url in data.photo_urls[:3]:
             try:
                 parsed = urlparse(photo_url)
-                if parsed.scheme != "https" or supabase_host not in parsed.netloc:
+                # Exact host match — a substring check let attacker hosts like
+                # "<project>.supabase.co.evil.com" pass (SSRF).
+                if parsed.scheme != "https" or (parsed.hostname or "").lower() != supabase_host:
                     logger.warning(f"Blocked non-Supabase guided photo URL: {photo_url}")
                     continue
 

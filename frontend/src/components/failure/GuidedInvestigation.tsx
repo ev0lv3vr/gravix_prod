@@ -547,13 +547,17 @@ export function GuidedInvestigation() {
     setSending(true);
 
     try {
-      // Upload to Supabase storage
-      let photoUrl: string;
+      // Upload to Supabase storage. Keep a separate display URL (which may be a
+      // browser-only blob: URL) from the URL we send to the backend — the
+      // backend cannot fetch a blob: URL for Claude visual analysis.
+      let uploadedUrl: string | null = null;
+      let displayUrl: string;
       try {
         const result = await uploadDefectPhoto(file);
-        photoUrl = result.url;
+        uploadedUrl = result.url;
+        displayUrl = result.url;
       } catch {
-        photoUrl = URL.createObjectURL(file);
+        displayUrl = URL.createObjectURL(file);
       }
 
       // Show photo in chat as user message
@@ -562,15 +566,30 @@ export function GuidedInvestigation() {
         role: 'user',
         content: 'Uploaded defect photo for analysis',
         timestamp: new Date().toISOString(),
-        photoUrl,
+        photoUrl: displayUrl,
       };
       setMessages((prev) => [...prev, photoMsg]);
 
-      // Send to backend WITH the photo URL — let Claude actually analyze it
+      if (!uploadedUrl) {
+        // Upload failed — do not send an unfetchable blob: URL to the backend.
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-photo-${Date.now()}`,
+            role: 'assistant',
+            content:
+              "I couldn't upload that photo for analysis. Please try again, or describe the failure surface in text.",
+            timestamp: new Date().toISOString(),
+          },
+        ]);
+        return;
+      }
+
+      // Send to backend WITH the uploaded photo URL — let Claude analyze it
       const response = await sendGuidedMessage(
         sessionId,
         'Please analyze this defect photo',
-        [photoUrl]
+        [uploadedUrl]
       );
 
       // Track phase from AI response

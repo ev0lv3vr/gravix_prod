@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from pydantic import BaseModel
 
 from dependencies import get_current_user, get_optional_user
+from routers.admin import get_admin_user
 from middleware.plan_gate import plan_gate
 from database import get_supabase
 from schemas.products import (
@@ -476,9 +477,14 @@ async def match_products(
 async def update_product(
     product_id: str,
     data: ProductSpecificationUpdate,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_admin_user),
 ):
-    """Update product specification (manual corrections)."""
+    """Update product specification (manual corrections).
+
+    product_specifications is a global catalog shared across all tenants and
+    feeds AI product matching / compliance, so edits are admin-only. Previously
+    any authenticated user could overwrite it.
+    """
     db = get_supabase()
     
     # Check exists
