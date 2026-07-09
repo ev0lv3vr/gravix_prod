@@ -844,7 +844,7 @@ export function GuidedInvestigation() {
               <div className="absolute bottom-20 left-4 z-10 bg-brand-800 border border-accent-500/30 rounded-lg p-4 max-w-xs shadow-xl">
                 <p className="text-sm text-white font-medium mb-1">📸 Photo analysis requires Pro</p>
                 <p className="text-xs text-[#94A3B8] mb-3">
-                  Visual AI defect analysis is available on Pro ($49/mo) and above.
+                  Visual AI defect analysis is available on Pro ($79/mo) and above.
                 </p>
                 <div className="flex gap-2">
                   <a

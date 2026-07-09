@@ -16,6 +16,7 @@ export default function InvestigationReportPage() {
 
   useEffect(() => {
     let disposed = false;
+    let createdUrl: string | null = null;
     (async () => {
       try {
         const token = (() => {
@@ -29,17 +30,18 @@ export default function InvestigationReportPage() {
         if (!res.ok) throw new Error(`Failed to load PDF (${res.status})`);
         const blob = await res.blob();
         if (disposed) return;
-        const url = URL.createObjectURL(blob);
-        setPdfUrl(url);
+        createdUrl = URL.createObjectURL(blob);
+        setPdfUrl(createdUrl);
       } catch (e: any) {
         if (!disposed) setError(e?.message || 'Failed to load report');
       }
     })();
     return () => {
       disposed = true;
-      if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+      // Revoke the URL actually created here — the previous cleanup closed over
+      // the initial pdfUrl (null) and so never revoked the blob (memory leak).
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpoint]);
 
   if (error) return <div className="p-8 text-sm text-red-400">{error}</div>;
