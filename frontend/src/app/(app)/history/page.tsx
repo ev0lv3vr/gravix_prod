@@ -143,10 +143,14 @@ export default function HistoryPage() {
     setLoadingMore(true);
     
     try {
-      const offset = analyses.length;
+      // Specs and failures are paginated independently, so each endpoint needs
+      // its own offset (the count already loaded of that type). Using the merged
+      // length here skipped records.
+      const specOffset = analyses.filter((a) => a.type === 'spec').length;
+      const failureOffset = analyses.filter((a) => a.type === 'failure').length;
       const [specs, failures] = await Promise.all([
-        api.listSpecRequests({ limit: 20, offset }),
-        api.listFailureAnalyses({ limit: 20, offset }),
+        api.listSpecRequests({ limit: 20, offset: specOffset }),
+        api.listFailureAnalyses({ limit: 20, offset: failureOffset }),
       ]);
 
       const specItems: HistoryItem[] = specs.map((s: any) => {

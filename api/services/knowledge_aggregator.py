@@ -13,7 +13,7 @@ Called from cron.py → /v1/cron/aggregate-knowledge and /v1/cron/aggregate-metr
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timezone, date
 from typing import Optional
 
@@ -163,7 +163,6 @@ async def run_knowledge_aggregation() -> dict:
                 primary_adhesive = None
                 if adhesive_families:
                     # Most common
-                    from collections import Counter
                     primary_adhesive = Counter(
                         a.get("material_subcategory", "").strip().lower()
                         for e in entries

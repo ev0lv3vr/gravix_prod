@@ -14,6 +14,7 @@ import { CheckCircle, X } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsageTracking } from '@/hooks/useUsageTracking';
 import { api } from '@/lib/api';
+import { resolveStripePriceId } from '@/lib/stripePrices';
 
 interface UpgradeModalProps {
   open: boolean;
@@ -32,7 +33,7 @@ export function UpgradeModal({ open, onOpenChange, onUpgrade }: UpgradeModalProp
       setLoading(true);
       try {
         const data = await api.createCheckoutSession({
-          price_id: process.env[priceEnvKey] || undefined,
+          price_id: resolveStripePriceId(priceEnvKey),
           success_url: `${window.location.origin}/dashboard?checkout=success`,
           cancel_url: `${window.location.origin}/dashboard?checkout=cancel`,
         });

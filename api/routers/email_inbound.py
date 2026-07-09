@@ -93,6 +93,7 @@ async def email_inbound(request: Request):
     record = {
         "id": inv_id,
         "user_id": user_id,
+        "created_by": user_id,  # NOT NULL on investigations
         "investigation_number": inv_number,
         "title": (email.subject or "Email Investigation")[:200],
         "status": "open",
@@ -118,13 +119,19 @@ async def email_inbound(request: Request):
                 continue
             try:
                 file_bytes = base64.b64decode(att.content)
+                file_name = att.filename or "attachment"
+                # Column names must match the investigation_attachments schema
+                # (file_name/file_type/file_size_bytes); storage_path is NOT NULL.
+                # Object storage is not wired yet, so record a deterministic
+                # placeholder path pending upload.
                 db.table("investigation_attachments").insert(
                     {
                         "id": str(uuid.uuid4()),
                         "investigation_id": inv_id,
-                        "filename": att.filename or "attachment",
-                        "content_type": att.content_type or "application/octet-stream",
-                        "file_size": len(file_bytes),
+                        "file_name": file_name,
+                        "file_type": att.content_type or "application/octet-stream",
+                        "file_size_bytes": len(file_bytes),
+                        "storage_path": f"inbound/{inv_id}/{file_name}",
                         "uploaded_by": user_id,
                         "created_at": now,
                     }

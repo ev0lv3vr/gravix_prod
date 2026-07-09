@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { AuthModal } from '@/components/auth/AuthModal';
 import { fetchPlanPricing, DEFAULT_PLAN_PRICES, type PlanKey } from '@/lib/pricing';
 import { API_URL } from '@/lib/env';
+import { resolveStripePriceId } from '@/lib/stripePrices';
 
 /* ──────────────────────────── plan data ──────────────────────────── */
 
@@ -189,7 +190,7 @@ export default function PricingPage() {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            price_id: process.env[priceEnvKey] || undefined,
+            price_id: resolveStripePriceId(priceEnvKey),
             success_url: `${window.location.origin}/dashboard?checkout=success`,
             cancel_url: `${window.location.origin}/pricing?checkout=cancel`,
           }),

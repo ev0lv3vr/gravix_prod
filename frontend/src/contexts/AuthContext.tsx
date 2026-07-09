@@ -18,6 +18,25 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+/**
+ * Clear the custom localStorage keys that ApiClient uses as a fast-path auth
+ * header. These are written manually (not managed by @supabase/ssr, which uses
+ * cookies), so supabase.auth.signOut() does not remove them. Left behind, a
+ * still-unexpired token from a previous user would keep being sent — a
+ * cross-account exposure risk on shared browsers. Clear them on every auth
+ * transition so the next request re-derives the token from the live session.
+ */
+function clearFastPathAuthTokens() {
+  if (typeof window === 'undefined') return;
+  try {
+    const ref = SUPABASE_URL.match(/\/\/([^.]+)\./)?.[1] || '';
+    if (ref) localStorage.removeItem(`sb-${ref}-auth-token`);
+    localStorage.removeItem('supabase.auth.token');
+  } catch {
+    /* ignore */
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
@@ -54,6 +73,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(session);
       setUser(session?.user ?? null);
       setLoading(false);
+
+      // On any sign-in/sign-out transition, drop stale fast-path tokens so a
+      // previous user's token can't be reused. The next API call re-derives the
+      // current user's token via the slow path and backfills it.
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        clearFastPathAuthTokens();
+      }
 
       // Redirect to dashboard on sign in (handles both password and OAuth)
       if (event === 'SIGNED_IN' && session) {
@@ -188,6 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       delete (window as any).__GRAVIX_TEST_SESSION__;
     }
+    clearFastPathAuthTokens();
     window.location.href = '/';
   };
 

@@ -397,7 +397,10 @@ export class ApiClient {
     materialCategory?: string;
     failureMode?: string;
   }): Promise<Case[]> {
-    const params = new URLSearchParams(filters as Record<string, string>);
+    // Backend expects snake_case query params (material_category/failure_mode).
+    const params = new URLSearchParams();
+    if (filters?.materialCategory) params.set('material_category', filters.materialCategory);
+    if (filters?.failureMode) params.set('failure_mode', filters.failureMode);
     const response = await fetch(`${API_URL}/cases?${params}`);
     if (!response.ok) {
       throw new Error('Failed to fetch cases');

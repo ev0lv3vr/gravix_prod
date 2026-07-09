@@ -103,7 +103,7 @@ export default function SharedInvestigationPage() {
                     <span className="text-xs font-mono text-accent-500">#{i + 1}</span>
                     <span className="text-sm font-medium text-white">{rc.cause}</span>
                     <Badge variant="accent" className="text-[10px] py-0 ml-auto">
-                      {Math.round(rc.confidence * 100)}%
+                      {Math.round((rc.confidence ?? 0) * 100)}%
                     </Badge>
                   </div>
                   <p className="text-xs text-[#94A3B8]">{rc.explanation}</p>

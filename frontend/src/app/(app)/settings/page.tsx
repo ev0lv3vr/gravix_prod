@@ -374,7 +374,7 @@ function OrganizationBrandingSection() {
         const raw = ref ? localStorage.getItem(`sb-${ref}-auth-token`) : null;
         const token = raw ? JSON.parse(raw)?.access_token : null;
         if (token) {
-          await fetch(`${API_URL}/v1/users/me/branding`, {
+          await fetch(`${API_URL}/users/me/branding`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify(branding),

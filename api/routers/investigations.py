@@ -223,7 +223,7 @@ async def create_investigation(
     investigation_number = _generate_investigation_number(db)
     
     # Build record
-    payload = data.model_dump(exclude_none=True)
+    payload = data.model_dump(mode="json", exclude_none=True)
     
     # If created from an existing analysis, pre-populate D2 and D4
     analysis_data = {}
@@ -237,13 +237,13 @@ async def create_investigation(
         )
         if analysis_result.data:
             analysis = analysis_result.data[0]
+            # Only map fields that exist as columns on the investigations table.
+            # substrate_a/substrate_b/failure_mode are not columns here — including
+            # them makes PostgREST reject the insert (PGRST204).
             analysis_data = {
                 "what_failed": analysis.get("failure_description"),
                 "root_causes": analysis.get("root_causes"),
                 "analysis_id": data.analysis_id,
-                "substrate_a": analysis.get("substrate_a"),
-                "substrate_b": analysis.get("substrate_b"),
-                "failure_mode": analysis.get("failure_mode"),
             }
     
     record = {
@@ -341,7 +341,7 @@ async def update_investigation(
         )
     
     # Build update payload
-    update_data = data.model_dump(exclude_none=True)
+    update_data = data.model_dump(mode="json", exclude_none=True)
     if not update_data:
         return InvestigationResponse(**investigation)
     
@@ -592,7 +592,7 @@ async def create_action(
         "status": "open",
         "created_at": now,
         "updated_at": now,
-        **data.model_dump(exclude_none=True),
+        **data.model_dump(mode="json", exclude_none=True),
     }
     
     try:
@@ -677,7 +677,7 @@ async def update_action(
         )
     
     # Build update payload
-    update_data = data.model_dump(exclude_none=True)
+    update_data = data.model_dump(mode="json", exclude_none=True)
     if not update_data:
         return ActionResponse(**action)
     
@@ -855,6 +855,30 @@ async def analyze_investigation(
         )
 
 
+def _attachment_to_response(row: dict) -> AttachmentResponse:
+    """Map an investigation_attachments DB row to the API response model.
+
+    The DB stores file_type/storage_path/created_at; the API contract exposes
+    file_url/is_image/sort_order/uploaded_at, so bridge the two here.
+    """
+    file_type = row.get("file_type") or ""
+    storage_path = row.get("storage_path") or ""
+    return AttachmentResponse(
+        id=row["id"],
+        investigation_id=row["investigation_id"],
+        action_id=row.get("action_id"),
+        discipline=row.get("discipline") or "",
+        file_name=row.get("file_name") or "",
+        file_url=f"https://supabase-storage-url/{storage_path}",
+        file_size_bytes=row.get("file_size_bytes") or 0,
+        is_image=file_type.startswith("image/"),
+        caption=row.get("caption"),
+        sort_order=row.get("sort_order") or 0,
+        uploaded_by=row.get("uploaded_by") or "",
+        uploaded_at=row.get("created_at"),
+    )
+
+
 @router.post("/{investigation_id}/attachments", response_model=AttachmentResponse)
 async def upload_attachment(
     investigation_id: str,
@@ -888,26 +912,28 @@ async def upload_attachment(
     
     try:
         # Upload file (this is simplified - in production use Supabase Storage client)
-        file_url = f"https://supabase-storage-url/{storage_path}"  # Placeholder
-        
-        # Create attachment record
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        # Create attachment record. Columns must match the
+        # investigation_attachments schema (file_type/storage_path/created_at,
+        # NOT file_url/is_image/sort_order/uploaded_at).
         attachment_id = str(uuid.uuid4())
-        record = {
+        db_record = {
             "id": attachment_id,
             "investigation_id": investigation_id,
             "discipline": discipline,
             "file_name": file.filename,
-            "file_url": file_url,
+            "file_type": file.content_type or "application/octet-stream",
             "file_size_bytes": len(file_content),
-            "is_image": is_image,
+            "storage_path": storage_path,
+            "is_annotated": False,
             "caption": caption,
-            "sort_order": 0,
             "uploaded_by": user["id"],
-            "uploaded_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": now_iso,
         }
-        
-        db.table("investigation_attachments").insert(record).execute()
-        
+
+        db.table("investigation_attachments").insert(db_record).execute()
+
         # Log event
         log_event(
             investigation_id=investigation_id,
@@ -918,8 +944,8 @@ async def upload_attachment(
             target_type="attachment",
             target_id=attachment_id,
         )
-        
-        return AttachmentResponse(**record)
+
+        return _attachment_to_response(db_record)
     
     except Exception as e:
         logger.exception(f"Failed to upload attachment: {e}")
@@ -943,11 +969,11 @@ async def list_attachments(
         .select("*")
         .eq("investigation_id", investigation_id)
         .order("discipline", desc=False)
-        .order("sort_order", desc=False)
+        .order("created_at", desc=False)
         .execute()
     )
-    
-    return [AttachmentResponse(**item) for item in result.data]
+
+    return [_attachment_to_response(item) for item in result.data]
 
 
 @router.delete("/{investigation_id}/attachments/{attachment_id}")
@@ -1055,7 +1081,9 @@ async def sign_discipline(
         "user_id": user["id"],
         "discipline": discipline,
         "role": user_role,
-        "signature_type": "approval",
+        # D8 is the closure approval; D1–D7 are per-discipline sign-offs.
+        # Must match the signature_type CHECK ('discipline_signoff','closure_approval').
+        "signature_type": "closure_approval" if discipline == "D8" else "discipline_signoff",
         "signature_hash": signature_hash,
         "signed_at": datetime.now(timezone.utc).isoformat(),
     }

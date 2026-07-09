@@ -11,6 +11,25 @@ logger = logging.getLogger(__name__)
 
 stripe.api_key = settings.stripe_secret_key
 
+# Subscription statuses that entitle a user to their paid plan.
+# Excludes 'incomplete'/'incomplete_expired' (initial payment never succeeded)
+# and 'canceled'/'unpaid'/'paused' (access should be revoked).
+_PAID_STATUSES = frozenset({"active", "trialing", "past_due"})
+
+
+def _is_paid_status(status: str | None) -> bool:
+    """Return True if the subscription status should grant paid access."""
+    return status in _PAID_STATUSES
+
+
+def _plan_for_price_id(price_id: str) -> str:
+    """Map a Stripe price ID to an internal plan name."""
+    if price_id == settings.stripe_price_id_pro:
+        return "pro"
+    if price_id == settings.stripe_price_id_team:
+        return "team"
+    return "pro"  # Default paid plan for unrecognized price IDs
+
 
 def cancel_active_subscriptions(user: dict) -> list[str]:
     """Cancel any active Stripe subscriptions for a user.
@@ -116,10 +135,11 @@ def handle_webhook(payload: bytes, sig_header: str) -> dict:
     if event_type == "checkout.session.completed":
         _handle_checkout_completed(db, data)
     elif event_type == "customer.subscription.created":
-        _handle_subscription_change(db, data, active=True)
+        status = data.get("status")
+        _handle_subscription_change(db, data, active=_is_paid_status(status))
     elif event_type == "customer.subscription.updated":
         status = data.get("status")
-        _handle_subscription_change(db, data, active=(status == "active"))
+        _handle_subscription_change(db, data, active=_is_paid_status(status))
     elif event_type == "customer.subscription.deleted":
         _handle_subscription_change(db, data, active=False)
     elif event_type == "invoice.payment_succeeded":
@@ -150,20 +170,29 @@ def _handle_checkout_completed(db, session: dict):
     if subscription_id:
         try:
             sub = stripe.Subscription.retrieve(subscription_id)
-            _handle_subscription_change(db, sub, active=(sub.status == "active"))
+            status = sub.get("status") if isinstance(sub, dict) else getattr(sub, "status", None)
+            _handle_subscription_change(db, sub, active=_is_paid_status(status))
             return
         except Exception as e:
             logger.warning(f"Failed to retrieve subscription {subscription_id}: {e}")
 
-    # Fallback: look up user and set to pro (checkout implies paid plan)
+    # Fallback: look up user and set the plan implied by the purchased price.
+    # A completed checkout means payment succeeded, so grant the paid plan; use
+    # the line-item price to distinguish pro/team rather than assuming pro.
     result = db.table("users").select("id").eq("stripe_customer_id", customer_id).execute()
     if not result.data:
         logger.warning(f"checkout.session.completed: no user for customer {customer_id}")
         return
 
+    plan = "pro"
+    line_items = (session.get("line_items") or {}).get("data") or []
+    if line_items:
+        price_id = (line_items[0].get("price") or {}).get("id", "")
+        plan = _plan_for_price_id(price_id)
+
     user_id = result.data[0]["id"]
-    db.table("users").update({"plan": "pro"}).eq("id", user_id).execute()
-    logger.info(f"Checkout fallback: set user {user_id} to plan: pro")
+    db.table("users").update({"plan": plan}).eq("id", user_id).execute()
+    logger.info(f"Checkout fallback: set user {user_id} to plan: {plan}")
 
 
 def _handle_subscription_change(db, subscription: dict, active: bool):
@@ -186,12 +215,7 @@ def _handle_subscription_change(db, subscription: dict, active: bool):
         items = subscription.get("items", {}).get("data", [])
         if items:
             price_id = items[0].get("price", {}).get("id", "")
-            if price_id == settings.stripe_price_id_pro:
-                plan = "pro"
-            elif price_id == settings.stripe_price_id_team:
-                plan = "team"
-            else:
-                plan = "pro"  # Default paid plan
+            plan = _plan_for_price_id(price_id)
 
     db.table("users").update({"plan": plan}).eq("id", user_id).execute()
     logger.info(f"Updated user {user_id} to plan: {plan}")

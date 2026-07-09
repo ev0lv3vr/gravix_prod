@@ -50,25 +50,32 @@ function DashboardContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const CACHE_KEY = 'gravix_dashboard_cache';
+  // Scope the cache per user so one account never hydrates from another's
+  // cached recent analyses on a shared browser. Without a user id yet, use no
+  // cache (return null) rather than a global key.
+  const CACHE_KEY = authUser?.id ? `gravix_dashboard_cache:${authUser.id}` : null;
   const CACHE_FRESH_MS = 60_000;      // 0–60s: skip API entirely
   const CACHE_STALE_MS = 5 * 60_000;  // 60s–5min: show cached, background refetch
 
   const readDashCache = useCallback((): { recentAnalyses: HistoryItem[]; cachedAt: number } | null => {
+    if (!CACHE_KEY) return null;
     try {
+      // Drop the legacy unscoped cache key if present (pre-per-user caching).
+      localStorage.removeItem('gravix_dashboard_cache');
       const raw = localStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       const data = JSON.parse(raw);
       if (!data?.recentAnalyses || !data?.cachedAt) return null;
       return data;
     } catch { return null; }
-  }, []);
+  }, [CACHE_KEY]);
 
   const writeDashCache = useCallback((analyses: HistoryItem[]) => {
+    if (!CACHE_KEY) return;
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify({ recentAnalyses: analyses, cachedAt: Date.now() }));
     } catch { /* quota */ }
-  }, []);
+  }, [CACHE_KEY]);
 
   // Hydrate from cache — skip loading state if cache is fresh enough
   const [initialCache] = useState(() => readDashCache());

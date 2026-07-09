@@ -64,3 +64,5 @@ projects/
 second-brain/
 shopify-clyde/
 .vercel
+
+.venv/

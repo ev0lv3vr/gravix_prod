@@ -807,10 +807,18 @@ async def create_investigation_from_guided(
     state = session.get("session_state", {})
     summary = state.get("summary", "")
 
-    # Idempotency: if session already has an investigation, return it
-    existing_inv = session.get("investigation_id")
-    if existing_inv:
-        return {"investigation_id": existing_inv, "success": True}
+    # Idempotency: if an investigation was already created from this session,
+    # return it. The link lives on investigations.guided_session_id (migration
+    # 014); investigation_sessions has no investigation_id column.
+    existing_inv_result = (
+        db.table("investigations")
+        .select("id")
+        .eq("guided_session_id", session_id)
+        .limit(1)
+        .execute()
+    )
+    if existing_inv_result.data:
+        return {"investigation_id": existing_inv_result.data[0]["id"], "success": True}
 
     # Generate investigation number
     now = datetime.now(timezone.utc)
@@ -852,6 +860,7 @@ async def create_investigation_from_guided(
         "severity": "major",
         "analysis_id": session.get("analysis_id"),
         "team_lead_user_id": user["id"],
+        "guided_session_id": session_id,
         "created_at": now_iso,
         "updated_at": now_iso,
     }
@@ -862,9 +871,12 @@ async def create_investigation_from_guided(
         try:
             db.table("investigations").insert(record).execute()
 
-            # Link session to the investigation
+            # Mark the session as completed now that it produced an investigation.
+            # The investigation → session link is stored on
+            # investigations.guided_session_id (set in `record` above).
             db.table("investigation_sessions").update({
-                "investigation_id": inv_id,
+                "status": "completed",
+                "updated_at": now_iso,
             }).eq("id", session_id).execute()
 
             return {"investigation_id": inv_id, "success": True}
