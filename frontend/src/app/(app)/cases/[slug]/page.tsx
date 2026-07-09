@@ -1,12 +1,13 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ChevronRight, Lock } from 'lucide-react';
 import { usePlanGate } from '@/hooks/usePlanGate';
+import { api } from '@/lib/api';
 
-// Mock case data (in real app, fetched by slug)
-const CASE_DATA: Record<string, {
+interface DisplayCase {
   title: string;
   industry: string;
   failureMode: string;
@@ -16,7 +17,31 @@ const CASE_DATA: Record<string, {
   rootCause: string;
   solution: string;
   lessons: string[];
-}> = {
+}
+
+// Map an API case (snake_case at runtime) into the display shape.
+function normalizeCase(c: Record<string, any>): DisplayCase {
+  const lessonsRaw = c.lessons_learned ?? c.lessonsLearned;
+  const lessons = Array.isArray(lessonsRaw)
+    ? lessonsRaw
+    : typeof lessonsRaw === 'string' && lessonsRaw.trim()
+      ? lessonsRaw.split('\n').map((s: string) => s.replace(/^[-•]\s*/, '').trim()).filter(Boolean)
+      : [];
+  return {
+    title: c.title ?? 'Case',
+    industry: c.industry ?? '—',
+    failureMode: c.failure_mode ?? c.failureMode ?? '—',
+    material: c.material_category ?? c.materialCategory ?? '—',
+    tags: c.tags ?? [],
+    summary: c.summary ?? '',
+    rootCause: c.root_cause ?? c.rootCause ?? '',
+    solution: c.solution ?? '',
+    lessons,
+  };
+}
+
+// Two built-in example cases (fast path); everything else is fetched by slug/id.
+const CASE_DATA: Record<string, DisplayCase> = {
   'ca-debonding-aluminum-abs': {
     title: 'Cyanoacrylate Debonding on Aluminum-ABS Assembly',
     industry: 'Automotive',
@@ -53,8 +78,36 @@ const CASE_DATA: Record<string, {
 export default function CaseDetailPage() {
   const params = useParams();
   const slug = params.slug as string;
-  const caseData = CASE_DATA[slug];
   const { allowed: canViewDetails, requiredPlan } = usePlanGate('cases.details');
+
+  const staticCase = CASE_DATA[slug];
+  const [fetchedCase, setFetchedCase] = useState<DisplayCase | null>(null);
+  const [caseLoading, setCaseLoading] = useState(!staticCase);
+  const [fetchFailed, setFetchFailed] = useState(false);
+
+  // Fetch real cases (by slug or id) that aren't one of the built-in examples.
+  useEffect(() => {
+    if (staticCase || !canViewDetails) return;
+    let cancelled = false;
+    setCaseLoading(true);
+    setFetchFailed(false);
+    api.getCase(slug)
+      .then((c) => {
+        if (!cancelled) {
+          setFetchedCase(normalizeCase(c as Record<string, any>));
+          setCaseLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setFetchFailed(true);
+          setCaseLoading(false);
+        }
+      });
+    return () => { cancelled = true; };
+  }, [slug, staticCase, canViewDetails]);
+
+  const caseData = staticCase ?? fetchedCase;
 
   if (!canViewDetails) {
     return (
@@ -76,7 +129,15 @@ export default function CaseDetailPage() {
     );
   }
 
-  if (!caseData) {
+  if (caseLoading && !caseData) {
+    return (
+      <div className="container mx-auto px-6 py-10">
+        <p className="text-[#94A3B8]">Loading case…</p>
+      </div>
+    );
+  }
+
+  if (!caseData || fetchFailed) {
     return (
       <div className="container mx-auto px-6 py-10">
         <p className="text-[#94A3B8]">Case not found.</p>

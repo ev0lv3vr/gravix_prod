@@ -82,38 +82,41 @@ def can_use_spec(user: dict) -> bool:
     return used < limit
 
 
+def _increment_usage(user_id: str, rpc_name: str, column: str):
+    """Atomically increment a monthly usage counter.
+
+    Uses a server-side RPC (migration 019) so concurrent requests can't drop
+    increments via a read-modify-write race. Falls back to the non-atomic path
+    only if the RPC is unavailable (e.g. migration not yet applied).
+    """
+    db = get_supabase()
+    try:
+        db.rpc(rpc_name, {"p_user_id": user_id}).execute()
+        return
+    except Exception as e:
+        logger.warning("Atomic %s failed for user %s, falling back: %s", rpc_name, user_id, e)
+
+    try:
+        user = db.table("users").select(column).eq("id", user_id).execute()
+        if user.data:
+            current = user.data[0].get(column, 0) or 0
+            db.table("users").update({column: current + 1}).eq("id", user_id).execute()
+    except Exception as e:
+        logger.warning("%s increment failed for user %s: %s", column, user_id, e)
+
+
 def increment_analysis_usage(user_id: str):
     """Increment the analysis counter for a user."""
     if user_id.startswith("holdout-"):
         return
-
-    try:
-        db = get_supabase()
-        user = db.table("users").select("analyses_this_month").eq("id", user_id).execute()
-        if user.data:
-            current = user.data[0].get("analyses_this_month", 0)
-            db.table("users").update(
-                {"analyses_this_month": current + 1}
-            ).eq("id", user_id).execute()
-    except Exception as e:
-        logger.warning("Analysis usage increment failed for user %s: %s", user_id, e)
+    _increment_usage(user_id, "increment_analysis_usage", "analyses_this_month")
 
 
 def increment_spec_usage(user_id: str):
     """Increment the spec counter for a user."""
     if user_id.startswith("holdout-"):
         return
-
-    try:
-        db = get_supabase()
-        user = db.table("users").select("specs_this_month").eq("id", user_id).execute()
-        if user.data:
-            current = user.data[0].get("specs_this_month", 0)
-            db.table("users").update(
-                {"specs_this_month": current + 1}
-            ).eq("id", user_id).execute()
-    except Exception as e:
-        logger.warning("Spec usage increment failed for user %s: %s", user_id, e)
+    _increment_usage(user_id, "increment_spec_usage", "specs_this_month")
 
 
 def get_usage(user: dict) -> dict:

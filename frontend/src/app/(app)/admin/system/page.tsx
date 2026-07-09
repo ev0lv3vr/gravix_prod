@@ -20,23 +20,12 @@ import {
 } from '@/components/admin/AdminDashboardPrimitives';
 import { Card } from '@/components/ui/card';
 import { api } from '@/lib/api';
+import { useAdminRange } from '../useAdminRange';
 
 type SystemMetrics = Awaited<ReturnType<typeof api.getAdminMetricsSystem>>;
 type EndpointRow = SystemMetrics['endpoint_performance'][number];
 type ErrorRow = SystemMetrics['recent_errors'][number];
 type CronRun = SystemMetrics['recent_cron_runs'][number];
-
-function readRange() {
-  if (typeof window === 'undefined') {
-    return { range: '7d', startDate: undefined, endDate: undefined };
-  }
-  const params = new URLSearchParams(window.location.search);
-  return {
-    range: params.get('range') || '7d',
-    startDate: params.get('start_date') || undefined,
-    endDate: params.get('end_date') || undefined,
-  };
-}
 
 function formatLatency(value: number | null | undefined) {
   if (value == null || Number.isNaN(value)) return '-';
@@ -78,16 +67,9 @@ function cronTone(status?: string | null) {
 }
 
 export default function AdminSystemPage() {
-  const [{ range, startDate, endDate }, setWindow] = useState(readRange);
+  const { range, startDate, endDate } = useAdminRange();
   const [data, setData] = useState<SystemMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const sync = () => setWindow(readRange());
-    sync();
-    window.addEventListener('popstate', sync);
-    return () => window.removeEventListener('popstate', sync);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;

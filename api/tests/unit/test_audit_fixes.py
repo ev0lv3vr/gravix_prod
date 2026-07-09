@@ -241,6 +241,37 @@ def test_counter_is_module_level():
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
+# usage_service — increments must use the atomic RPC
+# ---------------------------------------------------------------------------
+
+def test_increment_analysis_usage_uses_atomic_rpc():
+    from services import usage_service
+
+    db = MagicMock()
+    with patch("services.usage_service.get_supabase", return_value=db):
+        usage_service.increment_analysis_usage("11111111-1111-1111-1111-111111111111")
+
+    db.rpc.assert_called_once_with(
+        "increment_analysis_usage",
+        {"p_user_id": "11111111-1111-1111-1111-111111111111"},
+    )
+    # The atomic path must not fall back to the read-modify-write on success.
+    db.table.assert_not_called()
+
+
+def test_increment_falls_back_when_rpc_missing():
+    from services import usage_service
+
+    db = MagicMock()
+    db.rpc.return_value.execute.side_effect = Exception("function does not exist")
+    with patch("services.usage_service.get_supabase", return_value=db):
+        usage_service.increment_spec_usage("22222222-2222-2222-2222-222222222222")
+
+    # Falls back to the table read-modify-write path.
+    db.table.assert_called_with("users")
+
+
+# ---------------------------------------------------------------------------
 # feedback_email — follow-ups must not be re-sent
 # ---------------------------------------------------------------------------
 
