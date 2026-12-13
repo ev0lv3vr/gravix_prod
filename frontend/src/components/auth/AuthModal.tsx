@@ -254,7 +254,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
     }
   };
 
-  const inputClass = 'h-11 bg-brand-900 border-[#374151] text-white placeholder:text-text-tertiary min-w-0 text-base sm:text-sm';
+  const inputClass = 'h-11 bg-brand-900 border-[#374151] text-white placeholder:text-text-tertiary min-w-0 text-base lg:text-sm';
 
   const PasswordToggle = () => (
     <button
@@ -262,7 +262,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
       aria-label={showPassword ? 'Hide password' : 'Show password'}
       tabIndex={-1}
       onClick={() => setShowPassword(!showPassword)}
-      className="absolute right-3 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text-secondary"
+      className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-text-secondary hover:text-text-secondary"
     >
       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
     </button>
@@ -333,7 +333,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
               </DialogTitle>
             </div>
 
-            <div className="space-y-4 mt-4">
+            <div className="space-y-2 sm:mt-4 sm:space-y-4">
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="email" className="text-text-secondary">Email</Label>
@@ -357,7 +357,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
                     <button
                       type="button"
                       onClick={() => switchView('forgot-password')}
-                      className="text-xs text-accent-500 hover:text-accent-400"
+                      className="max-lg:min-h-11 text-sm text-blue-300 hover:underline"
                     >
                       Forgot password?
                     </button>
@@ -371,7 +371,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
                       onChange={(e) => setPassword(e.target.value)}
                       required
                       data-testid="auth-password"
-                      className={inputClass + ' pr-10'}
+                      className={inputClass + ' pr-11'}
                     />
                     <PasswordToggle />
                   </div>
@@ -390,7 +390,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
                 </Button>
               </form>
 
-              <button type="button" className="w-full text-sm text-blue-300 hover:underline" disabled={isLoading} onClick={handleMagicLink}>
+              <button type="button" className="w-full min-h-11 text-sm text-blue-300 hover:underline" disabled={isLoading} onClick={handleMagicLink}>
                 Send magic link
               </button>
               <OrDivider />
@@ -401,7 +401,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
                 <button
                   onClick={() => switchView('sign-up')}
                   data-testid="auth-signup-link"
-                  className="text-accent-500 hover:text-accent-400 font-medium"
+                  className="min-h-11 min-w-11 font-medium text-blue-300 hover:underline"
                 >
                   Sign up
                 </button>
@@ -428,7 +428,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
               </DialogTitle>
             </div>
 
-            <div className="space-y-4 mt-4">
+            <div className="space-y-2 sm:mt-4 sm:space-y-4">
               <form onSubmit={handleSignUp} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="signup-email" className="text-text-secondary">Email</Label>
@@ -457,7 +457,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
                       required
                       minLength={8}
                       data-testid="auth-signup-password"
-                      className={inputClass + ' pr-10'}
+                      className={inputClass + ' pr-11'}
                     />
                     <PasswordToggle />
                   </div>
@@ -498,7 +498,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
                 Already have an account?{' '}
                 <button
                   onClick={() => switchView('sign-in')}
-                  className="text-accent-500 hover:text-accent-400 font-medium"
+                  className="min-h-11 min-w-11 font-medium text-blue-300 hover:underline"
                 >
                   Sign in
                 </button>
@@ -528,7 +528,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
               </DialogDescription>
             </div>
 
-            <div className="space-y-4 mt-4">
+            <div className="space-y-2 sm:mt-4 sm:space-y-4">
               <form onSubmit={handleForgotPassword} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="reset-email" className="text-text-secondary">Email</Label>
@@ -559,7 +559,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
               <p className="text-sm text-text-tertiary text-center">
                 <button
                   onClick={() => switchView('sign-in')}
-                  className="text-accent-500 hover:text-accent-400 font-medium"
+                  className="min-h-11 min-w-11 font-medium text-blue-300 hover:underline"
                 >
                   ← Back to sign in
                 </button>

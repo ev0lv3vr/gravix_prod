@@ -31,8 +31,8 @@ export function RetryLink({ next, missingVerifier }: { next: string; missingVeri
   return (
     <main className="flex min-h-[100dvh] items-center justify-center bg-brand-900 px-4 py-8">
       <section className="w-full max-w-md rounded-2xl border border-slate-800 bg-brand-800 p-5 sm:p-8">
-        <Link href="/" className="font-mono font-bold tracking-wide text-white">GRAVIX</Link>
-        <div className="mb-4 mt-7 text-blue-400" aria-hidden="true">
+        <Link href="/" className="inline-flex min-h-11 items-center font-mono font-bold tracking-wide text-white">GRAVIX</Link>
+        <div className="mb-4 mt-2 text-blue-400" aria-hidden="true">
           {sent ? <MailCheck size={30} /> : <MailPlus size={30} />}
         </div>
         {user && !reset ? (

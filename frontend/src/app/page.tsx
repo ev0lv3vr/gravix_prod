@@ -58,7 +58,7 @@ export default function Home() {
         <section className="mx-auto max-w-7xl px-6 pb-16 sm:px-10">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-3xl font-semibold tracking-tight">Field guides</h2>
-            <Link href="/guides" className="text-blue-300 hover:underline">Search guides →</Link>
+            <Link href="/guides" className="inline-flex min-h-11 items-center text-blue-300 hover:underline">Search guides →</Link>
           </div>
           {guides.map(g => (
             <Link href={`/guides/${g.slug}`} key={g.slug} className="flex items-center justify-between gap-5 border-t border-slate-700 py-5 text-lg hover:text-blue-300">

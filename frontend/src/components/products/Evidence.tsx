@@ -7,7 +7,7 @@ export function Evidence({ product, selected }: { product: Product; selected?: s
     <article className="rounded-xl border border-slate-700 bg-[#111B2E] p-6">
       <p className="font-mono text-xs uppercase tracking-widest text-slate-400">Henkel</p>
       <h2 className="mt-2 text-2xl font-bold">
-        {selected ? <Link href={productPath(p.code)} className="hover:text-blue-300">LOCTITE {p.code} ↗</Link> : 'Manufacturer data'}
+        {selected ? <Link href={productPath(p.code)} className="inline-flex min-h-11 items-center hover:text-blue-300">LOCTITE {p.code} ↗</Link> : 'Manufacturer data'}
       </h2>
       <p className="mt-2 text-slate-300">Ethyl cyanoacrylate</p>
       <p className="mt-6 text-xs uppercase tracking-wider text-sky-300">Viscosity at 25 °C</p>
@@ -21,7 +21,7 @@ export function Evidence({ product, selected }: { product: Product; selected?: s
           </div>
         ))}
       </dl>
-      <a href={dataSheet(p.code)} className="mt-5 block text-sm text-blue-300 underline">Henkel TDS · {p.revision} · PDF</a>
+      <a href={dataSheet(p.code)} className="mt-5 flex min-h-11 items-center text-sm text-blue-300 underline">Henkel TDS · {p.revision} · PDF</a>
     </article>
   );
 }

@@ -324,12 +324,13 @@ export function Combobox({
           value={inputValue}
           onChange={handleInputChange}
           onFocus={() => setIsOpen(true)}
+          onClick={() => setIsOpen(true)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
           autoFocus={autoFocus}
           data-testid={dataTestId}
           className={cn(
-            'w-full h-11 pl-10 pr-10 bg-[#0F1629] border rounded text-sm text-white placeholder:text-[#64748B] outline-none transition-all',
+            'w-full h-11 pl-10 pr-11 bg-[#0F1629] border rounded text-base lg:text-sm text-white placeholder:text-[#64748B] outline-none transition-all',
             isOpen
               ? 'border-2 border-[#3B82F6] ring-0'
               : error
@@ -342,7 +343,7 @@ export function Combobox({
             type="button"
             aria-label={`Clear ${label}`}
             onClick={handleClear}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white transition-colors"
+            className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-[#94A3B8] hover:text-white transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -357,7 +358,7 @@ export function Combobox({
         <div
           ref={listRef}
           onMouseDown={(event) => event.preventDefault()}
-          className="absolute z-50 w-full mt-1 bg-[#1E293B] border border-[#374151] rounded-b-lg shadow-lg max-h-[320px] overflow-y-auto"
+          className="absolute z-50 w-full mt-1 bg-[#1E293B] border border-[#374151] rounded-b-lg shadow-lg max-h-[min(320px,50dvh)] overflow-y-auto overscroll-contain max-lg:[&_button]:min-h-11"
         >
           {/* Grouped results */}
           {groupedResults.map((group) => (
@@ -430,7 +431,7 @@ export function Combobox({
                     data-combobox-item
                     onClick={() => selectItem('__use_as_entered__')}
                     className={cn(
-                      'w-full text-left px-3 py-2.5 text-sm transition-colors cursor-pointer',
+                      'w-full break-words text-left px-3 py-2.5 text-sm transition-colors cursor-pointer',
                       isHighlighted ? 'bg-[#334155] text-[#3B82F6]' : 'text-[#3B82F6] hover:bg-[#334155]'
                     )}
                   >

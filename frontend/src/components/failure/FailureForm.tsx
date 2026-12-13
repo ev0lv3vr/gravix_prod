@@ -250,7 +250,7 @@ export function FailureForm({ onSubmit, initialData, retrySeconds = 0, isLoading
             autoFocus
             data-testid="failure-description"
             className={cn(
-              'bg-[#0F1629] border-[#374151] rounded text-[15px] resize-none leading-relaxed',
+              'bg-[#0F1629] border-[#374151] rounded text-base lg:text-[15px] resize-none leading-relaxed',
               errors.failureDescription && 'border-red-500'
             )}
           />
@@ -314,7 +314,7 @@ export function FailureForm({ onSubmit, initialData, retrySeconds = 0, isLoading
             <div className="bg-brand-800/50 border border-accent-500/20 rounded-lg p-4 text-center">
               <Lock className="w-6 h-6 text-accent-500 mx-auto mb-2" />
               <p className="text-sm text-text-secondary">Photo upload requires Pro</p>
-              <Link href="/pricing" className="text-accent-500 text-sm hover:underline">Upgrade →</Link>
+              <Link href="/pricing" className="inline-flex min-h-11 items-center text-blue-300 text-sm hover:underline">Upgrade →</Link>
             </div>
           )}
         </div>

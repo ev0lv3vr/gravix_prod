@@ -60,7 +60,7 @@ export function Worksheet() {
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-semibold">Trial inputs</h2>
-          <button disabled={!ready} type="button" onClick={() => setValues(example)} className="text-sm text-blue-300 hover:underline">Reset example</button>
+          <button disabled={!ready} type="button" onClick={() => setValues(example)} className="min-h-11 text-sm text-blue-300 hover:underline">Reset example</button>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           {keys.map(key => (
@@ -81,7 +81,7 @@ export function Worksheet() {
             <input disabled={!ready} type="date" required className="mt-2 block rounded border border-slate-600 bg-slate-900 p-2 text-white [color-scheme:dark]"
               value={date} onChange={e => setDate(e.target.value)} />
           </label>
-          <button disabled={!ready} className="my-2 text-blue-300 hover:underline">Download calendar reminder</button>
+          <button disabled={!ready} className="my-2 min-h-11 text-blue-300 hover:underline">Download calendar reminder</button>
           <p className="text-sm text-slate-400">Import the file to schedule a 9 am local review. No email is sent.</p>
         </form>
       </div>
@@ -101,7 +101,7 @@ export function Worksheet() {
         <button disabled={!ready || !result} onClick={saveSheet} className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-3 font-semibold hover:bg-blue-500 disabled:opacity-50">
           <Download size={18} /> Download trial worksheet
         </button>
-        <a href="#supply" className="mt-4 block text-center text-sm text-blue-200 hover:underline">
+        <a href="#supply" className="mt-4 flex min-h-11 items-center justify-center text-center text-sm text-blue-200 hover:underline">
           See trial, bottle and case options ↓
         </a>
       </div>

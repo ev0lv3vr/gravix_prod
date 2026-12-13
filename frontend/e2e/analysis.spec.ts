@@ -571,3 +571,42 @@ test('an inaccessible investigation or unavailable audit cannot show a sample re
   await page.getByRole('button', { name: 'Audit Log' }).click();
   await expect(page.getByText('Fixture report generated')).toBeVisible();
 });
+
+test('material search and sign-in keep phone-sized tap targets and full-width tablet panels', async ({ page }) => {
+  await services(page);
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto('/tool');
+  const material = page.getByTestId('spec-substrate-a');
+  await expect(material).toBeEnabled();
+  await material.click();
+  const option = page.getByRole('button', { name: 'Aluminum 6061-T6', exact: true });
+  await expect(option).toBeVisible();
+  await expect(material).toHaveCSS('font-size', '16px');
+
+  const undersized = (selector: string) => page.locator(selector).evaluateAll(nodes => nodes.flatMap(node => {
+    const rect = node.getBoundingClientRect();
+    if (!rect.height || !rect.width || (rect.width >= 44 && rect.height >= 44)) return [];
+    return [node.getAttribute('aria-label') || node.textContent?.trim()];
+  }));
+  expect(await undersized('header button, header a, [data-combobox-item]')).toEqual([]);
+  await option.click();
+  await expect(material).toHaveValue('Aluminum 6061-T6');
+  await material.click();
+  await expect(option).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(option).toBeHidden();
+  expect(await undersized('button[aria-label="Clear Substrate 1"]')).toEqual([]);
+  await page.getByTestId('nav-sign-in').click();
+  await expect(page.getByTestId('auth-email')).toBeFocused();
+  for (const action of ['sign-in', 'sign-up']) {
+    if (action === 'sign-up') await page.getByTestId('auth-signup-link').click();
+    // Radix scales the dialog during its entrance animation. Measure after it settles.
+    await expect.poll(() => undersized('[role="dialog"] button, [role="dialog"] input')).toEqual([]);
+  }
+  await page.getByTestId('auth-modal-close').click();
+  await expect(material).toHaveValue('Aluminum 6061-T6');
+  await page.setViewportSize({ width: 820, height: 900 });
+  await expect.poll(() => material.evaluate(node => node.closest('form')!.getBoundingClientRect().width)).toBeGreaterThan(650);
+  await page.goto('/failure');
+  await expect(page.getByTestId('failure-description')).toHaveCSS('font-size', '16px');
+});

@@ -21,7 +21,7 @@ export function Footer() {
           {/* Column 2: Product */}
           <div>
             <h3 className="text-sm font-semibold text-white mb-3">Product</h3>
-            <ul className="space-y-2">
+            <ul className="lg:space-y-2 max-lg:[&_a]:inline-flex max-lg:[&_a]:min-h-11 max-lg:[&_a]:items-center">
               <li><Link href="/calculators" className="text-sm text-text-secondary hover:text-white">Calculators</Link></li>
               <li><Link href="/products" className="text-sm text-text-secondary hover:text-white">Compare adhesives</Link></li>
               <li><Link href="/guides" className="text-sm text-text-secondary hover:text-white">Field guides</Link></li>
@@ -51,7 +51,7 @@ export function Footer() {
           {/* Column 3: Company */}
           <div>
             <h3 className="text-sm font-semibold text-white mb-3">Company</h3>
-            <ul className="space-y-2">
+            <ul className="lg:space-y-2 max-lg:[&_a]:inline-flex max-lg:[&_a]:min-h-11 max-lg:[&_a]:items-center">
               <li>
                 <Link href="/about" className="text-sm text-text-secondary hover:text-white transition-colors">
                   About

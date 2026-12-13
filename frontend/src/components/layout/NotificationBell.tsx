@@ -113,7 +113,7 @@ export function NotificationBell() {
     <div className="relative" ref={ref}>
       <button
         onClick={handleToggle}
-        className="relative p-2 text-[#94A3B8] hover:text-white transition-colors"
+        className="relative p-2 max-lg:p-3 text-[#94A3B8] hover:text-white transition-colors"
         aria-label="Notifications"
       >
         <Bell className="w-5 h-5" />

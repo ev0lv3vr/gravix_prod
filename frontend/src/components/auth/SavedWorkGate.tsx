@@ -21,7 +21,7 @@ export function SavedWorkGate({ children, investigations }: {
         {investigations ? '8D investigations' : 'Analysis history'}
       </h1>
       <p className="my-5 text-slate-300">Sign in to open your saved work. You’ll return to this page.</p>
-      <Button onClick={() => setOpen(true)}>Sign in to continue</Button>
+      <Button className="min-h-11" onClick={() => setOpen(true)}>Sign in to continue</Button>
       <AuthModal open={open} onOpenChange={setOpen} />
     </section>
   );

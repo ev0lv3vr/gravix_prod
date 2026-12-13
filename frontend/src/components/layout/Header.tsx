@@ -97,7 +97,7 @@ export function Header() {
           <div className="flex items-center gap-4">
             <Link
               href="/"
-              className="text-lg font-bold font-mono text-white hover:text-accent-500 transition-colors"
+              className="inline-flex min-h-11 items-center text-lg font-bold font-mono text-white hover:text-accent-500 transition-colors"
             >
               GRAVIX
             </Link>
@@ -191,7 +191,7 @@ export function Header() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-[#94A3B8] hover:text-white"
+                  className="max-lg:min-h-11 text-[#94A3B8] hover:text-white"
                   data-testid="nav-sign-in"
                   onClick={() => {
                     setIsMobileMenuOpen(false);
