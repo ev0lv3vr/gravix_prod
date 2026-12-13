@@ -22,37 +22,15 @@ DROP POLICY IF EXISTS "Authenticated users can update pattern_alerts" ON public.
 
 -- notifications: a user may only ever insert a notification addressed to
 -- themselves (system fan-out to other users happens via the service role).
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname='public' AND tablename='notifications'
-      AND policyname='notifications_insert_service'
-  ) THEN
-    DROP POLICY notifications_insert_service ON public.notifications;
-  END IF;
+DROP POLICY IF EXISTS notifications_insert_service ON public.notifications;
+DROP POLICY IF EXISTS notifications_insert_self ON public.notifications;
+CREATE POLICY notifications_insert_self
+  ON public.notifications FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = user_id);
 
-  CREATE POLICY notifications_insert_self
-    ON public.notifications
-    FOR INSERT
-    TO authenticated
-    WITH CHECK (auth.uid() = user_id);
-END $$;
-
--- investigation_audit_log: an authenticated insert may not forge the actor.
-DO $$
-BEGIN
-  IF EXISTS (
-    SELECT 1 FROM pg_policies
-    WHERE schemaname='public' AND tablename='investigation_audit_log'
-      AND policyname='investigation_audit_log_insert_authenticated'
-  ) THEN
-    DROP POLICY investigation_audit_log_insert_authenticated ON public.investigation_audit_log;
-  END IF;
-
-  CREATE POLICY investigation_audit_log_insert_actor
-    ON public.investigation_audit_log
-    FOR INSERT
-    TO authenticated
-    WITH CHECK (auth.uid() = actor_user_id);
-END $$;
+-- Prevent forged audit actors and keep a repeated migration safe.
+DROP POLICY IF EXISTS investigation_audit_log_insert_authenticated ON public.investigation_audit_log;
+DROP POLICY IF EXISTS investigation_audit_log_insert_actor ON public.investigation_audit_log;
+CREATE POLICY investigation_audit_log_insert_actor
+  ON public.investigation_audit_log FOR INSERT TO authenticated
+  WITH CHECK (auth.uid() = actor_user_id);

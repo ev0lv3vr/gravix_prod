@@ -44,6 +44,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
+      - name: Test public tools
+        run: pnpm test
+
       - name: Type check
         run: pnpm run type-check
 
@@ -136,7 +139,8 @@ jobs:
                 });
 
                 const latest = statuses[0];
-                if (latest && latest.state === 'success' && latest.environment_url) {
+                if (latest?.state === 'success' && latest.environment_url &&
+                    /^https:\/\/gravix-prod-[a-z0-9-]+-evguenis-projects-81321ce2\.vercel\.app\/?$/.test(latest.environment_url)) {
                   console.log(`✅ Found deployment: ${latest.environment_url}`);
                   core.setOutput('url', latest.environment_url);
                   return;
@@ -147,9 +151,7 @@ jobs:
               await new Promise(r => setTimeout(r, delayMs));
             }
 
-            // Fallback to production
-            console.log('⚠️  Timed out — falling back to gravix.com');
-            core.setOutput('url', 'https://gravix.com');
+            core.setFailed('No Gravix preview for this commit. Skipping scenario dispatch.');
 
       - name: Find PR number
         id: pr

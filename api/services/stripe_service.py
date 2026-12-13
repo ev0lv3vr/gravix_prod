@@ -112,6 +112,9 @@ def create_checkout_session(
     if not price_id or price_id not in checkout_prices().values() or monthly_cents(price_id) is None:
         raise ValueError("Selected price is unavailable. Refresh pricing and try again.")
 
+    if (user.get("plan") or "free").lower() != "free":
+        raise ValueError("Manage your existing subscription through the billing portal.")
+
     # Get or create Stripe customer
     customer_id = user.get("stripe_customer_id")
     if not customer_id:
@@ -154,6 +157,8 @@ def create_portal_session(user: dict) -> str:
 
 def handle_webhook(payload: bytes, sig_header: str) -> dict:
     """Handle Stripe webhook events."""
+    if not settings.stripe_webhook_secret or not sig_header:
+        raise ValueError("Webhook signature required")
     try:
         event = stripe.Webhook.construct_event(
             payload, sig_header, settings.stripe_webhook_secret
