@@ -102,6 +102,11 @@ jobs:
   # Triggers holdout scenarios against the Vercel preview deployment.
 
   converge:
+    permissions:
+      contents: read
+      deployments: read
+      statuses: read
+      pull-requests: write
     name: "Converge: Holdout Scenarios"
     runs-on: ubuntu-latest
     needs: [gates-frontend, gates-backend]
@@ -169,6 +174,17 @@ jobs:
             console.log(`PR number: ${prNumber}`);
             core.setOutput('number', prNumber);
 
+      # A retry on the same SHA must wait for a new callback.
+      - name: Record previous holdout status
+        id: baseline
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { data } = await github.rest.repos.listCommitStatusesForRef({
+              ...context.repo, ref: context.sha, per_page: 100,
+            });
+            return data.find(s => s.context === 'holdout-results')?.id || 0;
+
       - name: Trigger holdout scenarios
         uses: peter-evans/repository-dispatch@v3
         with:
@@ -185,82 +201,36 @@ jobs:
               "pr_number": ${{ steps.pr.outputs.number }}
             }
 
-      - name: Wait for holdout results
-        uses: lewagon/wait-on-check-action@v1.5.0
-        with:
-          ref: ${{ github.sha }}
-          check-name: holdout-results
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          wait-interval: 15
-          allowed-conclusions: success,neutral
-          fail-on-no-checks: false
-        timeout-minutes: 25
-
-  # ─── Report ──────────────────────────────────────────────
-  # Posts convergence results to the PR.
-
-  report:
-    name: "Report: PR Comment"
-    runs-on: ubuntu-latest
-    needs: [converge]
-    # converge.yml only runs on `push`, so there is no `pull_request` event
-    # context here — gating on it skipped this job entirely. The post step
-    # below looks the PR up by branch and no-ops when none is open, so this
-    # job can run unconditionally.
-    if: always()
-    permissions:
-      pull-requests: write
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Fetch holdout results
+      # The independent suite posts a commit status, not a Checks API run.
+      - name: Wait for the new holdout result
         id: holdout
         uses: actions/github-script@v7
+        timeout-minutes: 27
+        env:
+          PREVIOUS_STATUS: ${{ steps.baseline.outputs.result }}
         with:
           script: |
-            // holdout-results is posted by the gravix-holdouts callback as a
-            // COMMIT STATUS (not a check run), and it lands a little after the
-            // converge job completes — so poll the statuses API for it.
-            const maxAttempts = 20;   // 20 × 30s = up to 10 min
-            const delayMs = 30000;
-
-            async function findHoldout() {
-              const { data: statuses } = await github.rest.repos.listCommitStatusesForRef({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                ref: context.sha,
-                per_page: 100,
+            for (let i = 0; i < 50; i++) {
+              const { data } = await github.rest.repos.listCommitStatusesForRef({
+                ...context.repo, ref: context.sha, per_page: 100,
               });
-              // listCommitStatusesForRef returns newest-first; take the first
-              // holdout-results entry.
-              return statuses.find(s => s.context === 'holdout-results');
+              const status = data.find(s => s.context === 'holdout-results');
+              if (status && String(status.id) !== process.env.PREVIOUS_STATUS &&
+                  status.state !== 'pending') {
+                core.setOutput('conclusion', status.state);
+                core.setOutput('score', status.description || 'See scorecard');
+                core.setOutput('url', status.target_url || '');
+                return;
+              }
+              await new Promise(resolve => setTimeout(resolve, 30000));
             }
-
-            let status = null;
-            for (let i = 1; i <= maxAttempts; i++) {
-              status = await findHoldout();
-              if (status && status.state !== 'pending') break;
-              console.log(`Attempt ${i}/${maxAttempts} — holdout-results not final yet, waiting ${delayMs / 1000}s...`);
-              await new Promise(r => setTimeout(r, delayMs));
-            }
-
-            if (status) {
-              const link = status.target_url
-                ? `[View full holdout run](${status.target_url})`
-                : 'No run link available.';
-              core.setOutput('score', status.description || 'N/A');
-              core.setOutput('summary', link);
-              core.setOutput('conclusion', status.state || 'unknown');
-              core.setOutput('found', 'true');
-            } else {
-              core.setOutput('score', 'N/A');
-              core.setOutput('summary', 'Holdout results not found for this commit.');
-              core.setOutput('conclusion', 'unknown');
-              core.setOutput('found', 'false');
-            }
+            core.setOutput('conclusion', 'timeout');
 
       - name: Post convergence report
+        env:
+          SCORE: ${{ steps.holdout.outputs.score }}
+          RESULT_URL: ${{ steps.holdout.outputs.url }}
+          RESULT: ${{ steps.holdout.outputs.conclusion }}
         uses: actions/github-script@v7
         with:
           script: |
@@ -278,11 +248,12 @@ jobs:
 
             const pr = prs[0];
             const sha = context.sha.substring(0, 7);
-            const holdoutScore = '${{ steps.holdout.outputs.score }}';
-            const holdoutSummary = `${{ steps.holdout.outputs.summary }}`;
-            const holdoutConclusion = '${{ steps.holdout.outputs.conclusion }}';
-            const holdoutFound = '${{ steps.holdout.outputs.found }}' === 'true';
-            const holdoutIcon = holdoutConclusion === 'success' ? '✅' : holdoutConclusion === 'failure' ? '❌' : '⏳';
+            const holdoutScore = process.env.SCORE || 'No new result';
+            const holdoutConclusion = process.env.RESULT;
+            const holdoutIcon = holdoutConclusion === 'success' ? '✅' : '❌';
+            const holdoutSummary = process.env.RESULT_URL
+              ? `[View full holdout run](${process.env.RESULT_URL})`
+              : 'No new holdout run link was returned.';
 
             const body = [
               `## 🔬 Convergence Report`,
@@ -299,10 +270,10 @@ jobs:
               `### Holdout Scenarios`,
               `| Metric | Result |`,
               `|--------|--------|`,
-              `| Score | ${holdoutFound ? holdoutScore : '⏳ Pending'} |`,
+              `| Score | ${holdoutScore} |`,
               `| Status | ${holdoutIcon} ${holdoutConclusion} |`,
               ``,
-              holdoutFound ? holdoutSummary : '*Waiting for holdout results...*',
+              holdoutSummary,
               ``,
               `---`,
               `*Posted by the [Convergence Pipeline](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId})*`,
@@ -334,3 +305,9 @@ jobs:
                 body,
               });
             }
+
+      - name: Require an independent pass
+        if: steps.holdout.outputs.conclusion != 'success'
+        run: |
+          echo "::error::The independent suite failed or timed out. Check the PR scorecard."
+          exit 1
