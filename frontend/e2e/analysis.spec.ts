@@ -42,6 +42,12 @@ async function services(page: Page, plan: 'free' | 'pro' = 'free') {
     if (path === '/users/me/usage') return route.fulfill({ headers, json: {
       plan, analyses_used: 0, analyses_limit: 5, specs_used: calls.quota ? 5 : 1, specs_limit: 5,
     } });
+    if (path === '/analyze/report-1' || path === '/specify/report-1') {
+      return route.fulfill({ headers, json: {
+        id: 'report-1', substrate_a: 'Steel', substrate_b: 'ABS', status: 'completed',
+        confidence_score: 0.72, knowledge_evidence_count: 12,
+      } });
+    }
     if (!['/specify', '/analyze', '/analyze/upload-photo', '/v1/feedback', '/billing/checkout'].includes(path)
       && !path.startsWith('/reports/')) return route.fulfill({ headers, json: [] });
     if (request.headers().authorization !== 'Bearer ' + token) {
@@ -113,6 +119,29 @@ for (const kind of ['spec', 'failure'] as const) {
 }
 
 for (const kind of ['spec', 'failure'] as const) {
+  test(kind + ' saved report keeps download and history navigation on screen', async ({ page }) => {
+    const calls = await services(page, 'pro');
+    await page.goto('/failure');
+    await page.getByTestId('nav-sign-in').click();
+    await signIn(page);
+    await page.goto('/history/' + kind + '/report-1');
+    await expect(page.getByText('Steel → ABS')).toBeVisible();
+    if (kind === 'failure') await expect(page.getByText('Empirically Validated (12)')).toBeVisible();
+    const pdf = page.getByRole('button', { name: 'Download PDF' });
+    const back = page.getByRole('link', { name: 'Back to history' });
+    await expect(pdf).toBeEnabled();
+    await expect(back).toHaveAttribute('href', '/history');
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      for (const action of [pdf, back]) await expect(action).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+    await page.getByTestId('feedback-helpful').click();
+    await page.getByRole('button', { name: 'Submit Feedback' }).click();
+    await expect(page.getByTestId('feedback-success')).toBeVisible();
+    expect(calls.feedback).toMatchObject([{ [kind === 'spec' ? 'spec_id' : 'analysis_id']: 'report-1', was_helpful: true }]);
+  });
+
   test(kind + ' keeps feedback and PDF actions reachable on phones', async ({ page }) => {
     const calls = await services(page, 'pro');
     calls.confidence = kind === 'spec' ? 0 : null;

@@ -108,12 +108,12 @@ export default function SpecHistoryDetailPage({ params }: { params: { id: string
 
   return (
     <div className="container mx-auto px-6 py-10">
-      <div className="flex items-center justify-between gap-4 mb-8">
-        <div>
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 break-words">
           <h1 className="text-2xl font-bold text-white">Spec Request</h1>
           <p className="text-sm text-[#94A3B8] mt-1">{substrateA && substrateB ? `${substrateA} → ${substrateB}` : '—'}</p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
           <Button
             variant="outline"
             disabled={!canExportPdf}
