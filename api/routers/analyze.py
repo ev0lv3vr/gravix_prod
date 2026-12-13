@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status, UploadF
 from fastapi.responses import JSONResponse
 from typing import Optional, List
 
+from config import settings
 from dependencies import get_current_user
 from middleware.plan_gate import plan_gate
 from database import get_supabase
@@ -108,6 +109,10 @@ async def create_analysis(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Monthly analysis limit reached. Check your plan or wait for the next reset.",
         )
+
+    # Fail before writing a processing record or reserving usage.
+    if not settings.inference_enabled:
+        raise HTTPException(status_code=503, detail="AI generation is currently unavailable.")
 
     db = get_supabase()
     analysis_id = str(uuid.uuid4())
@@ -383,7 +388,6 @@ async def _run_visual_analysis(
     Sprint 11: Sends images to Claude for failure mode classification.
     """
     import httpx
-    from config import settings
     from prompts.tds_extraction import (
         get_visual_analysis_system_prompt,
         build_visual_analysis_user_prompt,
@@ -419,7 +423,7 @@ async def _run_visual_analysis(
             
             # Call Claude with image
             headers = {
-                "x-api-key": settings.anthropic_api_key,
+                "x-api-key": settings.inference_key(),
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             }
@@ -461,8 +465,8 @@ async def _run_visual_analysis(
             # Parse response
             content = data.get("content", [])
             visual_data = {}
-            if content and content[0].get("type") == "text":
-                text = content[0]["text"]
+            text = "".join(block.get("text", "") for block in content if block.get("type") == "text")
+            if text:
                 try:
                     visual_data = json.loads(text)
                 except json.JSONDecodeError:

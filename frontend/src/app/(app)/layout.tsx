@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { SavedWorkGate } from '@/components/auth/SavedWorkGate';
+import { isSavedWork } from '@/lib/authReturn';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { API_URL } from '@/lib/env';
@@ -21,7 +23,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col">
       <Header />
-      <main className="flex-1">{children}</main>
+      <main className="flex-1">
+        {isSavedWork(pathname) ? (
+          <SavedWorkGate key={pathname} investigations={pathname.startsWith('/investigations')}>
+            {children}
+          </SavedWorkGate>
+        ) : children}
+      </main>
       {!isToolPage && <Footer />}
     </div>
   );

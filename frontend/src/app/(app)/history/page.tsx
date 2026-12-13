@@ -48,12 +48,6 @@ export default function HistoryPage() {
   const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
-    if (!authLoading && !authUser) {
-      window.location.href = '/';
-    }
-  }, [authUser, authLoading]);
-
-  useEffect(() => {
     if (authLoading || !authUser) return;
 
     let cancelled = false;

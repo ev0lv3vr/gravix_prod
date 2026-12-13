@@ -194,7 +194,7 @@ async def extract_tds(
         from config import settings
         
         headers = {
-            "x-api-key": settings.anthropic_api_key,
+            "x-api-key": settings.inference_key(),
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
@@ -237,8 +237,8 @@ async def extract_tds(
         # Parse Claude response
         content = data.get("content", [])
         extracted = {}
-        if content and content[0].get("type") == "text":
-            text = content[0]["text"]
+        text = "".join(block.get("text", "") for block in content if block.get("type") == "text")
+        if text:
             try:
                 extracted = json.loads(text)
             except json.JSONDecodeError:

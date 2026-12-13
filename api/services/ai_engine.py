@@ -35,7 +35,7 @@ async def _call_claude(
 ) -> dict:
     """Call Claude API directly via httpx with retry logic."""
     headers = {
-        "x-api-key": settings.anthropic_api_key,
+        "x-api-key": settings.inference_key(),
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
     }
@@ -124,8 +124,8 @@ async def _call_claude(
 
             # Extract text content
             content = data.get("content", [])
-            if content and content[0].get("type") == "text":
-                text = content[0]["text"]
+            text = "".join(block.get("text", "") for block in content if block.get("type") == "text")
+            if text:
                 # Try to parse as JSON
                 try:
                     parsed = json.loads(text)

@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { usePlan } from '@/contexts/PlanContext';
+import { usePlanGate } from '@/hooks/usePlanGate';
 import { useAuth } from '@/contexts/AuthContext';
 import { investigationsApi, type InvestigationListItem, type InvestigationStatus } from '@/lib/investigations';
 import { StatusBadge, SeverityBadge } from '@/components/investigations/StatusBadge';
@@ -230,14 +232,8 @@ export default function InvestigationsListPage() {
   const [dragItem, setDragItem] = useState<InvestigationListItem | null>(null);
   const [transitionError, setTransitionError] = useState<string | null>(null);
 
-  // TODO: Check user plan — for now, always show (plan gating placeholder)
-  const hasQualityPlan = true;
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      window.location.href = '/';
-    }
-  }, [user, authLoading]);
+  const { isLoading: planLoading } = usePlan();
+  const { allowed: hasQualityPlan } = usePlanGate('investigations.view');
 
   const fetchInvestigations = useCallback(async () => {
     setLoading(true);
@@ -271,10 +267,10 @@ export default function InvestigationsListPage() {
   }, [statusFilter, severityFilter, search]);
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user && !planLoading && hasQualityPlan) {
       fetchInvestigations();
     }
-  }, [authLoading, user, fetchInvestigations]);
+  }, [authLoading, user, planLoading, hasQualityPlan, fetchInvestigations]);
 
   // Get unique customers for filter
   const customers = useMemo(() => {
@@ -376,7 +372,7 @@ export default function InvestigationsListPage() {
     setDragItem(null);
   };
 
-  if (authLoading || !user) return null;
+  if (authLoading || !user || planLoading) return null;
   if (!hasQualityPlan) return <UpgradePrompt />;
 
   return (
@@ -387,7 +383,7 @@ export default function InvestigationsListPage() {
           <h1 className="text-2xl font-bold text-white">Investigations</h1>
           <p className="text-sm text-[#94A3B8] mt-1">8D quality investigations</p>
         </div>
-        <div className="flex items-center gap-3 mt-4 md:mt-0">
+        <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
           {/* View Toggle */}
           <div className="flex bg-brand-800 border border-[#1F2937] rounded-lg p-1">
             <button
@@ -425,7 +421,7 @@ export default function InvestigationsListPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col md:flex-row gap-3 mb-6">
+      <div className="flex flex-col md:flex-row md:flex-wrap gap-3 mb-6">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
           <Input

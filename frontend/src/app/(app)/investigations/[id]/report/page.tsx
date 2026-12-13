@@ -1,55 +1,50 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
-import { API_URL } from '@/lib/env';
+import { investigationsApi } from '@/lib/investigations';
 
 export default function InvestigationReportPage() {
-  const params = useParams();
-  const sp = useSearchParams();
-  const id = params.id as string;
-  const template = sp.get('template') || 'generic_8d';
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const id = useParams().id as string;
+  const template = useSearchParams().get('template') || 'generic_8d';
+  return <ReportPreview key={id + ':' + template} id={id} template={template} />;
+}
 
-  const endpoint = useMemo(() => `${API_URL}/api/investigations/${id}/report?template=${encodeURIComponent(template)}`,[id,template]);
+function ReportPreview({ id, template }: { id: string; template: string }) {
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let disposed = false;
-    let createdUrl: string | null = null;
-    (async () => {
-      try {
-        const token = (() => {
-          const key = Object.keys(localStorage).find(k => k.includes('auth-token'));
-          if (!key) return null;
-          try { return JSON.parse(localStorage.getItem(key) || '{}').access_token || null; } catch { return null; }
-        })();
-        const res = await fetch(endpoint, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        });
-        if (!res.ok) throw new Error(`Failed to load PDF (${res.status})`);
-        const blob = await res.blob();
-        if (disposed) return;
-        createdUrl = URL.createObjectURL(blob);
-        setPdfUrl(createdUrl);
-      } catch (e: any) {
-        if (!disposed) setError(e?.message || 'Failed to load report');
-      }
-    })();
+    let url: string | undefined;
+    investigationsApi.reportBlob(id, template).then(blob => {
+      if (disposed) return;
+      url = URL.createObjectURL(blob);
+      setPdfUrl(url);
+    }).catch(() => {
+      if (!disposed) setFailed(true);
+    });
     return () => {
       disposed = true;
-      // Revoke the URL actually created here — the previous cleanup closed over
-      // the initial pdfUrl (null) and so never revoked the blob (memory leak).
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
+      if (url) URL.revokeObjectURL(url);
     };
-  }, [endpoint]);
-
-  if (error) return <div className="p-8 text-sm text-red-400">{error}</div>;
-  if (!pdfUrl) return <div className="p-8 text-sm text-text-secondary">Generating report…</div>;
+  }, [id, template]);
 
   return (
-    <div className="h-[calc(100vh-4rem)]">
-      <iframe title="8D Report" src={pdfUrl} className="w-full h-full border-0" />
-    </div>
+    <section className="mx-auto max-w-6xl px-4 py-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Link className="py-2 text-accent-400 hover:underline" href={'/investigations/' + id}>
+          Back to investigation
+        </Link>
+        {pdfUrl && (
+          <a className="rounded-md bg-blue-600 px-4 py-3 font-medium text-white hover:bg-blue-500"
+            href={pdfUrl} download={`8D-Report-${id.slice(0, 8)}.pdf`}>Download PDF</a>
+        )}
+      </div>
+      {failed ? <p role="alert">Unable to open this report. Check your access and try again.</p>
+        : pdfUrl ? <iframe title="8D Report" src={pdfUrl} className="h-[75vh] w-full border-0" />
+        : <p role="status">Generating report…</p>}
+    </section>
   );
 }

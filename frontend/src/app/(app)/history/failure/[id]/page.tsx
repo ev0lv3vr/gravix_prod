@@ -26,12 +26,6 @@ export default function FailureHistoryDetailPage({ params }: { params: { id: str
   const [analysis, setAnalysis] = useState<FailureDetail | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !authUser) {
-      window.location.href = '/';
-    }
-  }, [authUser, authLoading]);
-
-  useEffect(() => {
     if (authLoading || !authUser) return;
 
     let cancelled = false;

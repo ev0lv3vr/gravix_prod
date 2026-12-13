@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 // Drive the same Supabase client as a browser sign-in. All provider requests
 // are intercepted. No account, message, analysis or payment leaves the test.
-async function services(page: Page, plan: 'free' | 'pro' = 'free') {
+async function services(page: Page, plan: 'free' | 'pro' | 'team' = 'free') {
   const calls = {
     specs: [] as Record<string, unknown>[], failures: [] as Record<string, unknown>[],
     feedback: [] as Record<string, unknown>[], checkout: [] as Record<string, unknown>[],
@@ -42,6 +42,11 @@ async function services(page: Page, plan: 'free' | 'pro' = 'free') {
     if (path === '/users/me/usage') return route.fulfill({ headers, json: {
       plan, analyses_used: 0, analyses_limit: 5, specs_used: calls.quota ? 5 : 1, specs_limit: 5,
     } });
+    if (path === '/v1/investigations/report-1/report') {
+      if (request.headers().authorization !== 'Bearer ' + token) return route.fulfill({ status: 401, headers });
+      calls.pdf++;
+      return route.fulfill({ headers, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' });
+    }
     if (path === '/analyze/report-1' || path === '/specify/report-1') {
       return route.fulfill({ headers, json: {
         id: 'report-1', substrate_a: 'Steel', substrate_b: 'ABS', status: 'completed',
@@ -182,6 +187,65 @@ for (const kind of ['spec', 'failure'] as const) {
     }
   });
 }
+
+for (const path of ['/history', '/investigations', '/history/failure/report-1']) {
+  test('private link keeps its destination across sign-in at ' + path, async ({ page }) => {
+    const calls = await services(page, 'team');
+    await page.setViewportSize({ width: 320, height: 660 });
+    await page.goto(path);
+    await expect(page.getByTestId('auth-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Sign in to continue' }).click();
+    await signIn(page);
+    if (path === '/history') await expect(page.getByRole('heading', { name: 'Analysis History' })).toBeVisible();
+    else if (path === '/investigations') await expect(page.getByText('No investigations found')).toBeVisible();
+    else await expect(page.getByText('Empirically Validated (12)')).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe(path);
+    expect(calls.pdf).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}
+
+test('PDF preview and download use the signed-in session and one report', async ({ page }) => {
+  const calls = await services(page, 'team');
+  await page.setViewportSize({ width: 320, height: 660 });
+  await page.goto('/investigations/report-1/report?template=ford_global_8d');
+  await expect(page.getByTestId('auth-modal')).toBeVisible();
+  expect(calls.pdf).toBe(0);
+  await signIn(page);
+  await expect(page.getByTitle('8D Report')).toHaveAttribute('src', /^blob:/);
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Download PDF' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+  expect(calls.pdf).toBe(1);
+});
+
+test('mobile navigation closes on Escape and releases scroll after rotation', async ({ page }) => {
+  await services(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/tool');
+  const menu = page.getByTestId('nav-mobile-toggle');
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await menu.click();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
+});
+
+test('sign-in email returns to the selected report without forwarding unrelated query data', async ({ page }) => {
+  const calls = await services(page);
+  const destination = '/investigations/report-1/report?template=ford_global_8d';
+  await page.goto(destination + '&source=private');
+  await page.getByTestId('auth-email').fill('engineer@example.invalid');
+  await page.getByRole('button', { name: /Send magic link/ }).click();
+  await expect(page.getByText('Check your inbox')).toBeVisible();
+  expect(new URL(calls.magicLink).searchParams.get('next')).toBe(destination);
+  expect(calls.pdf).toBe(0);
+});
 
 test('spec resumes once after a reload, signs in, downloads PDF and submits feedback', async ({ page }) => {
   const calls = await services(page, 'pro');

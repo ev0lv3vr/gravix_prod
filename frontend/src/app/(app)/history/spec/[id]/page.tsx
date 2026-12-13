@@ -27,12 +27,6 @@ export default function SpecHistoryDetailPage({ params }: { params: { id: string
   const [expandedAlts, setExpandedAlts] = useState<number[]>([]);
 
   useEffect(() => {
-    if (!authLoading && !authUser) {
-      window.location.href = '/';
-    }
-  }, [authUser, authLoading]);
-
-  useEffect(() => {
     if (authLoading || !authUser) return;
 
     let cancelled = false;

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
+from config import settings
 from dependencies import get_current_user
 from database import get_supabase
 from schemas.specify import (
@@ -38,6 +39,10 @@ async def create_spec(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Monthly spec limit reached. Check your plan or wait for the next reset.",
         )
+
+    # Fail before writing a processing record or reserving usage.
+    if not settings.inference_enabled:
+        raise HTTPException(status_code=503, detail="AI generation is currently unavailable.")
 
     db = get_supabase()
     spec_id = str(uuid.uuid4())

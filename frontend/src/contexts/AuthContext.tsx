@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
+import { authReturnPath } from '@/lib/authReturn';
 import { supabase } from '@/lib/supabase';
 import { API_URL, SUPABASE_URL, TEST_MODE } from '@/lib/env';
 import type { User, Session, AuthError, AuthChangeEvent } from '@supabase/supabase-js';
@@ -41,9 +42,10 @@ function clearFastPathAuthTokens() {
 function callbackUrl() {
   const { origin, pathname } = window.location;
   const url = new URL('/auth/callback', origin);
-  if (['/tool', '/failure', '/pricing'].includes(pathname)) {
-    url.searchParams.set('next', pathname);
-  }
+  const template = new URLSearchParams(window.location.search).get('template');
+  const next = authReturnPath(pathname.endsWith('/report') && template === 'ford_global_8d'
+    ? pathname + '?template=ford_global_8d' : pathname);
+  if (next !== '/dashboard') url.searchParams.set('next', next);
   return url.toString();
 }
 

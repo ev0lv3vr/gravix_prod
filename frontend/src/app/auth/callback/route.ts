@@ -1,3 +1,4 @@
+import { authReturnPath } from '@/lib/authReturn';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
@@ -11,11 +12,7 @@ export async function GET(request: Request) {
   const code = searchParams.get('code');
   const token_hash = searchParams.get('token_hash');
   const type = searchParams.get('type');
-  // Only allow same-origin relative redirects to avoid an open-redirect on the
-  // auth callback. Reject absolute URLs and protocol-relative (//host) paths.
-  const nextParam = searchParams.get('next') ?? '/dashboard';
-  const next =
-    nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/dashboard';
+  const next = authReturnPath(searchParams.get('next') ?? '');
 
   const cookieStore = cookies();
 

@@ -495,7 +495,7 @@ async def send_guided_message(
             conversation_context = "\n\n".join(conv_lines)
 
             api_headers = {
-                "x-api-key": settings.anthropic_api_key,
+                "x-api-key": settings.inference_key(),
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             }

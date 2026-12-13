@@ -34,14 +34,30 @@ export function Header() {
   const { plan, isAdmin, isLoading: planLoading } = usePlan();
   const { allowed: showInvestigations } = usePlanGate('investigations.view');
 
-  // Lock body scroll when mobile menu is open
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  // Release the scroll lock on dismissal and when rotating into desktop mode.
   useEffect(() => {
-    if (isMobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+    if (!isMobileMenuOpen) return;
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function closeWide() {
+      if (wide.matches) setIsMobileMenuOpen(false);
     }
-    return () => { document.body.style.overflow = ''; };
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    }
+    wide.addEventListener('change', closeWide);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previous;
+      wide.removeEventListener('change', closeWide);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, [isMobileMenuOpen]);
 
   // Close analyze dropdown on click outside
@@ -213,6 +229,9 @@ export function Header() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
                     <DropdownMenuItem asChild>
+                      <Link href="/history">Analysis history</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
                       <Link href="/notifications" className="flex items-center gap-2">
                         <Bell className="w-4 h-4" />
                         Notifications
@@ -250,7 +269,10 @@ export function Header() {
           <div className="flex lg:hidden items-center gap-2">
             {user && <NotificationBell />}
             <button
-              className="text-white p-1"
+              ref={menuButton}
+              className="flex h-11 w-11 items-center justify-center text-white"
+              aria-controls={isMobileMenuOpen ? 'mobile-navigation' : undefined}
+              aria-expanded={isMobileMenuOpen}
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-label="Toggle menu"
               data-testid="nav-mobile-toggle"
@@ -268,7 +290,7 @@ export function Header() {
       {/* Mobile Menu Overlay */}
       {isMobileMenuOpen && (
         <div className="fixed inset-0 z-40 bg-[#0A1628] lg:hidden pt-16 overflow-y-auto">
-          <nav className="flex flex-col p-6 gap-1">
+          <nav id="mobile-navigation" aria-label="Mobile" className="flex flex-col p-6 gap-1">
             {/* Analyze Section */}
             <div className="mb-2">
               <p className="text-xs uppercase tracking-wider text-[#64748B] font-semibold px-4 mb-2">Analyze</p>
@@ -336,6 +358,13 @@ export function Header() {
                   onClick={() => setIsMobileMenuOpen(false)}
                 >
                   Dashboard
+                </Link>
+                <Link
+                  href="/history"
+                  className="block rounded px-4 py-3 text-base font-medium text-[#94A3B8] hover:bg-brand-800 hover:text-white"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  Analysis history
                 </Link>
                 {showInvestigations && (
                   <Link

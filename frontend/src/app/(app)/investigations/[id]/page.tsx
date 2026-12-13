@@ -75,12 +75,6 @@ export default function InvestigationDetailPage() {
   const [generatingReport, setGeneratingReport] = useState(false);
   const [annotatingAttachment, setAnnotatingAttachment] = useState<InvestigationAttachment | null>(null);
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      window.location.href = '/';
-    }
-  }, [user, authLoading]);
-
   const fetchAll = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -265,15 +259,16 @@ export default function InvestigationDetailPage() {
       <div className="border-b border-[#1F2937] bg-[#0A1628]">
         <div className="px-6 py-4">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-            <div className="flex items-center gap-4">
+            <div className="flex min-w-0 items-center gap-4">
               <Link
                 href="/investigations"
+                aria-label="Back to investigations"
                 className="text-[#94A3B8] hover:text-white transition-colors"
               >
                 <ArrowLeft className="w-5 h-5" />
               </Link>
-              <div>
-                <div className="flex items-center gap-2 mb-1">
+              <div className="min-w-0 break-words">
+                <div className="mb-1 flex flex-wrap items-center gap-2">
                   <span className="text-sm font-mono text-accent-500">
                     {investigation.investigation_number}
                   </span>
@@ -284,7 +279,11 @@ export default function InvestigationDetailPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Link href={`/investigations/${investigationId}/report`}
+                className="rounded px-2 py-3 text-sm text-blue-400 hover:underline">
+                Preview report
+              </Link>
               <Button
                 size="sm"
                 variant="ghost"

@@ -31,3 +31,10 @@ Set distinct monthly USD prices for `STRIPE_PRICE_ID_PRO` and `STRIPE_PRICE_ID_Q
 ## Local browser tests
 
 Use the frontend build and test environment in `.github/workflows/ci.yml`. The magic-link tests use the normal Supabase client, browser cookies and Next.js callback. A temporary test provider on loopback port 3200 checks the one-time code and PKCE verifier. Leave that port free during Playwright. API responses and delivery are simulated. These tests do not verify external email, a real project or a payment.
+
+## Sign-in, saved work and AI readiness
+
+- Open a saved history or investigation URL in a signed-out browser. Sign-in should appear on that URL. Cancel, reopen the prompt, and sign in with a temporary staging account that owns a saved record. Verify that an email link sent to an approved test inbox returns to the same record. For a PDF preview, check that the download uses the displayed document. Check a second account without access separately.
+- The staging API uses `ENVIRONMENT=staging`. Leave `STAGING_AI_ENABLED` unset while verifying model access. No model key is needed for sign-in, stored reports, or billing. Keep a separate, budget-limited staging `ANTHROPIC_API_KEY` in the server environment. Never copy a CI credential into the app.
+- An authenticated administrator can request `GET /health/ai`. It checks model metadata without a prompt. A successful response confirms model visibility only. The status field distinguishes missing credentials from an unavailable model. Ordinary accounts should receive an authorization error. Public uptime monitoring uses `GET /health`.
+- The default `ANTHROPIC_MODEL` is `claude-sonnet-5-5`. Review any override against [Anthropic’s model lifecycle](https://platform.claude.com/docs/en/about-claude/model-deprecations). The previous default retired on November 30, 2026. Enable generation only with an approved provider spending limit and a controlled test audience. Confirm one synthetic specification, one analysis, usage accounting and the expected output before any production decision.

@@ -1,7 +1,11 @@
 """Health check endpoint."""
 
+from urllib.parse import quote
+
 import httpx
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
+
+from routers.admin import get_admin_user
 
 from config import settings
 from schemas.common import HealthResponse
@@ -21,38 +25,31 @@ async def health_check(response: Response):
 
 
 @router.get("/health/ai")
-async def ai_health_check():
-    """Diagnostic: test Claude API connectivity without leaking secrets."""
-    key = settings.anthropic_api_key
+async def ai_health_check(response: Response, _admin: dict = Depends(get_admin_user)):
+    """Check model visibility without submitting a prompt or returning credentials."""
+    response.headers["Cache-Control"] = "no-store"
     model = settings.anthropic_model
-
-    if not key:
-        return {"status": "error", "detail": "ANTHROPIC_API_KEY is not set"}
-
-    key_preview = f"{key[:7]}...{key[-4:]}" if len(key) > 12 else "***"
+    result = {"model": model, "generation_enabled": settings.inference_enabled}
+    if not settings.anthropic_api_key.strip():
+        return {**result, "status": "unconfigured"}
 
     try:
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.post(
-                "https://api.anthropic.com/v1/messages",
+        async with httpx.AsyncClient(timeout=10, follow_redirects=False) as client:
+            resp = await client.get(
+                "https://api.anthropic.com/v1/models/" + quote(model, safe=""),
                 headers={
-                    "x-api-key": key,
+                    "x-api-key": settings.anthropic_api_key,
                     "anthropic-version": "2023-06-01",
-                    "content-type": "application/json",
-                },
-                json={
-                    "model": model,
-                    "max_tokens": 16,
-                    "messages": [{"role": "user", "content": "Say OK"}],
                 },
             )
-            if resp.status_code == 200:
-                return {"status": "ok", "model": model, "key_preview": key_preview}
-            else:
-                body = resp.json() if resp.headers.get("content-type", "").startswith("application/json") else resp.text
-                return {"status": "error", "http_status": resp.status_code, "model": model, "key_preview": key_preview, "detail": body}
-    except Exception as e:
-        return {"status": "error", "model": model, "key_preview": key_preview, "detail": str(e)}
+        if resp.status_code != 200:
+            return {**result, "status": "unavailable", "http_status": resp.status_code}
+        metadata = resp.json()
+        if isinstance(metadata, dict) and metadata.get("id") and metadata.get("type") == "model":
+            return {**result, "status": "ok"}
+    except (httpx.HTTPError, ValueError):
+        pass
+    return {**result, "status": "unavailable"}
 
 
 @router.get("/")
