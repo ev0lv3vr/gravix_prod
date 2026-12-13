@@ -96,7 +96,7 @@ const GAP_HELPER_TEXT: Record<string, string> = {
   unknown: 'Gap in mm, if known',
 };
 
-// ─── Application Method Options (10 total) ─────────────────────
+// ─── Application Method Options ─────────────────────
 const APPLICATION_METHOD_OPTIONS = [
   { value: 'manual_bottle', label: 'Manual bottle' },
   { value: 'manual_syringe', label: 'Manual (Syringe / Cartridge Gun)' },

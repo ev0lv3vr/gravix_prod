@@ -20,7 +20,7 @@ export default function Calculators() {
           {' '}<Link href="/guides/adhesive-consumption" className="text-blue-300 underline">See the method</Link>
         </p>
         <Worksheet />
-        <aside id="supply" className="border-t border-slate-700 py-8">
+        <aside id="supply" className="scroll-mt-16 border-t border-slate-700 py-8">
           <h2 className="text-2xl font-semibold">Need cyanoacrylate for a trial or production?</h2>
           <p className="mt-3 max-w-3xl leading-7 text-slate-300">
             Gravix and Glue Masters share ownership. Glue Masters may earn revenue from purchases.

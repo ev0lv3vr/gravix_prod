@@ -99,6 +99,9 @@ export function Worksheet() {
         <button disabled={!result} onClick={saveSheet} className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-3 font-semibold hover:bg-blue-500 disabled:opacity-50">
           <Download size={18} /> Download trial worksheet
         </button>
+        <a href="#supply" className="mt-4 block text-center text-sm text-blue-200 hover:underline">
+          See trial, bottle and case options ↓
+        </a>
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ const tools = [
     text: 'Turn trial usage into cost per bond, bottles to order and a qualification worksheet.' },
   { icon: Layers3, href: '/products', title: 'Compare adhesives',
     text: 'Select two substrates. See which data sheets cover both and compare test conditions.' },
-  { icon: ScanSearch, href: '/failure', title: 'Investigate a failure',
+  { icon: ScanSearch, href: '/failure', title: 'Analyze a failure',
     text: 'Describe a failed joint, explore possible causes and identify what to test next.' },
 ];
 
@@ -25,17 +25,17 @@ export default function Home() {
               <p className="flex items-center gap-3 font-mono text-xs uppercase tracking-[.17em] text-sky-300">
                 <span className="h-px w-9 bg-sky-400" /> Adhesive engineering
               </p>
-              <h1 className="mt-6 text-5xl font-bold leading-[1.04] tracking-[-.055em] text-white sm:text-6xl xl:text-7xl">
-                Plan the bond.<br /><span className="text-blue-400">Prove it in trial.</span>
+              <h1 className="mt-6 font-sans text-[clamp(2.25rem,10.5vw,3.25rem)] font-bold leading-[1.04] tracking-[-.055em] text-white sm:text-6xl xl:text-7xl">
+                Plan the bond.<br /><span className="text-blue-400">Know the cost.</span>
               </h1>
               <p className="mt-6 max-w-lg text-lg leading-8 text-slate-300">
                 Compare industrial adhesives, estimate cost per bond and trace failures from the first sample to the production line.
               </p>
               <div className="mt-8 flex flex-wrap gap-3 font-semibold">
-                <Link href="/calculators" className="inline-flex items-center gap-3 rounded-lg bg-blue-600 px-5 py-3 text-white hover:bg-blue-500">
+                <Link href="/calculators" className="inline-flex w-full items-center justify-center gap-3 rounded-lg bg-blue-600 sm:w-auto px-5 py-3 text-white hover:bg-blue-500">
                   Calculate usage <ArrowRight size={18} />
                 </Link>
-                <Link href="/products" className="rounded-lg border border-slate-500 px-5 py-3 text-white hover:bg-slate-800">Compare adhesives</Link>
+                <Link href="/products" className="w-full rounded-lg border border-slate-500 px-5 py-3 text-center text-white hover:bg-slate-800 sm:w-auto">Compare adhesives</Link>
               </div>
               <p className="mt-4 text-sm text-slate-400">Both tools are free. No account required.</p>
             </div>
