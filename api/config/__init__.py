@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_price_id_pro: str = ""
     stripe_price_id_team: str = ""
+    stripe_price_id_quality: str = ""
+    stripe_price_id_enterprise: str = ""
 
     # Holdout test auth (preview-only safety valve)
     enable_holdout_test_auth: bool = False

@@ -53,7 +53,7 @@ function UpgradePrompt() {
           photo annotation, audit logging, and OEM-ready report generation.
         </p>
         <p className="text-sm text-[#64748B] mb-8">
-          Available on Quality ($299/mo) and Enterprise ($799/mo) plans.
+          Available on Quality and Enterprise plans.
         </p>
         <Link href="/pricing">
           <Button className="bg-[#8B5CF6] hover:bg-[#7C3AED] text-white">

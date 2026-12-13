@@ -111,7 +111,7 @@ class TestStripeSubscriptionStatus:
 
         assert s._plan_for_price_id(settings.stripe_price_id_pro) == "pro"
         assert s._plan_for_price_id(settings.stripe_price_id_team) == "team"
-        assert s._plan_for_price_id("price_unknown") == "pro"
+        assert s._plan_for_price_id("price_unknown") is None
 
     def test_incomplete_subscription_created_does_not_upgrade(self):
         """A subscription.created with status 'incomplete' (failed initial
