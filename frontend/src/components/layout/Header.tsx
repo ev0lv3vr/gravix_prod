@@ -78,7 +78,7 @@ export function Header() {
       <header className="sticky top-0 z-50 w-full h-16 bg-[#0A1628] border-b border-[#1F2937]">
         <div className="container mx-auto h-full flex items-center justify-between px-6">
           {/* Left: Logo + Nav */}
-          <div className="flex items-center gap-10">
+          <div className="flex items-center gap-4">
             <Link
               href="/"
               className="text-lg font-bold font-mono text-white hover:text-accent-500 transition-colors"
@@ -87,7 +87,7 @@ export function Header() {
             </Link>
 
             {/* Desktop Nav */}
-            <nav className="hidden md:flex items-center gap-6">
+            <nav className="hidden lg:flex items-center gap-4">
               {/* Analyze Dropdown */}
               <div ref={analyzeRef} className="relative">
                 <button
@@ -113,6 +113,18 @@ export function Header() {
                 )}
               </div>
 
+              <Link
+                href="/calculators"
+                className="text-sm font-medium text-[#94A3B8] hover:text-white transition-colors"
+              >
+                Calculators
+              </Link>
+              <Link
+                href="/guides"
+                className="text-sm font-medium text-[#94A3B8] hover:text-white transition-colors"
+              >
+                Guides
+              </Link>
               <Link
                 href="/products"
                 className="text-sm font-medium text-[#94A3B8] hover:text-white transition-colors"
@@ -157,7 +169,7 @@ export function Header() {
           </div>
 
           {/* Right: Auth / User */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="hidden lg:flex items-center gap-3">
             {!user ? (
               <>
                 <Button
@@ -231,7 +243,7 @@ export function Header() {
           </div>
 
           {/* Mobile: Bell + Hamburger */}
-          <div className="flex md:hidden items-center gap-2">
+          <div className="flex lg:hidden items-center gap-2">
             {user && <NotificationBell />}
             <button
               className="text-white p-1"
@@ -251,7 +263,7 @@ export function Header() {
 
       {/* Mobile Menu Overlay */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-[#0A1628] md:hidden pt-16 overflow-y-auto">
+        <div className="fixed inset-0 z-40 bg-[#0A1628] lg:hidden pt-16 overflow-y-auto">
           <nav className="flex flex-col p-6 gap-1">
             {/* Analyze Section */}
             <div className="mb-2">
@@ -271,6 +283,20 @@ export function Header() {
             {/* Explore Section */}
             <div className="mb-2">
               <p className="text-xs uppercase tracking-wider text-[#64748B] font-semibold px-4 mb-2">Explore</p>
+              <Link
+                href="/calculators"
+                className="text-base font-medium py-3 px-4 rounded text-[#94A3B8] hover:text-white hover:bg-brand-800 transition-colors block"
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                Calculators
+              </Link>
+              <Link
+                href="/guides"
+                className="text-base font-medium py-3 px-4 rounded text-[#94A3B8] hover:text-white hover:bg-brand-800 transition-colors block"
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                Guides
+              </Link>
               <Link
                 href="/products"
                 className="text-base font-medium py-3 px-4 rounded text-[#94A3B8] hover:text-white hover:bg-brand-800 transition-colors block"

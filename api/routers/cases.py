@@ -2,6 +2,7 @@
 
 import logging
 from typing import Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
@@ -48,9 +49,8 @@ async def list_cases(
 
         return [CaseListItem(**item) for item in result.data]
     except Exception as e:
-        # Guard: cases table may not exist yet — return empty list instead of 500
         logger.warning(f"Cases query failed (table may not exist): {e}")
-        return []
+        raise HTTPException(status_code=503, detail="Case library unavailable") from e
 
 
 @router.get("/{case_id}", response_model=CaseDetail)
@@ -63,12 +63,13 @@ async def get_case(
     db = get_supabase()
 
     try:
-        # Try by ID first
-        result = db.table("cases").select("*").eq("id", case_id).execute()
-
-        # If not found, try by slug
-        if not result.data:
-            result = db.table("cases").select("*").eq("slug", case_id).execute()
+        # Postgres rejects a slug passed to a UUID column before returning rows.
+        try:
+            UUID(case_id)
+            column = "id"
+        except ValueError:
+            column = "slug"
+        result = db.table("cases").select("*").eq(column, case_id).execute()
     except Exception as e:
         # Guard: cases table may not exist yet
         logger.warning(f"Cases detail query failed (table may not exist): {e}")

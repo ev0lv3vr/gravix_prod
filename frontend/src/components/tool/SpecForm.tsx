@@ -98,6 +98,7 @@ const GAP_HELPER_TEXT: Record<string, string> = {
 
 // ─── Application Method Options (10 total) ─────────────────────
 const APPLICATION_METHOD_OPTIONS = [
+  { value: 'manual_bottle', label: 'Manual bottle' },
   { value: 'manual_syringe', label: 'Manual (Syringe / Cartridge Gun)' },
   { value: 'manual_brush', label: 'Manual (Brush / Spatula / Trowel)' },
   { value: 'automated_dispense', label: 'Automated Dispense (Meter-Mix)' },

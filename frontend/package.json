@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "echo \"no tests yet\" && exit 0",
+    "test": "node tests/public-tools.test.cjs",
     "lint": "next lint",
     "type-check": "tsc --noEmit"
   },

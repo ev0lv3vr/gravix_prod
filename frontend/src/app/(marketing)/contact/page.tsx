@@ -1,12 +1,10 @@
 'use client';
 
-import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 
 export default function ContactPage() {
   return (
     <div className="flex min-h-screen flex-col bg-[#0A1628]">
-      <Header />
 
       <div className="container mx-auto px-6 py-20 max-w-3xl">
         <h1 className="text-3xl font-bold text-white mb-8">Contact Us</h1>

@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     template: '%s | GRAVIX',
   },
   description:
-    'AI-powered platform for precise adhesive specification and failure analysis. Get instant recommendations for industrial bonding applications. Trusted by manufacturing engineers worldwide.',
+    'Compare industrial adhesives, estimate usage and cost per bond, and investigate failures with Gravix engineering tools.',
   keywords: [
     'adhesive specification',
     'bond failure analysis',
@@ -44,7 +44,7 @@ export const metadata: Metadata = {
     siteName: 'GRAVIX',
     title: 'GRAVIX — Industrial Adhesive Specification & Failure Analysis',
     description:
-      'AI-powered platform for precise adhesive specification and failure analysis. Trusted by manufacturing engineers worldwide.',
+      'Compare industrial adhesives, estimate usage and cost per bond, and investigate failures with Gravix engineering tools.',
     images: [
       {
         url: '/og-image.png',

@@ -1,53 +1,31 @@
-import { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { getProductPerformance, getAllProductPaths } from '@/lib/mock-products';
-import { ProductPerformanceView } from '@/components/products/ProductPerformanceView';
+import { products } from '@/lib/catalog';
+import { Conditions, Evidence } from '@/components/products/Evidence';
+import { Footer } from '@/components/layout/Footer';
 
-// ============================================================================
-// Static Params (for static generation / ISR)
-// ============================================================================
+type Props = { params: { manufacturer: string; slug: string } };
+export const generateStaticParams = () => products.map(p => ({ manufacturer: 'henkel', slug: `loctite-${p.code}` }));
 
-export function generateStaticParams() {
-  return getAllProductPaths();
+function findProduct({ params }: Props) {
+  return products.find(p => params.manufacturer === 'henkel' && params.slug === `loctite-${p.code}`) ?? notFound();
 }
 
-// ============================================================================
-// Dynamic Metadata (SEO)
-// ============================================================================
-
-interface PageProps {
-  params: Promise<{ manufacturer: string; slug: string }>;
+export function generateMetadata(props: Props) {
+  return { title: `Henkel LOCTITE ${findProduct(props).code} fixture time and viscosity` };
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const { manufacturer, slug } = await params;
-  const product = getProductPerformance(manufacturer, slug);
-
-  if (!product) {
-    return { title: 'Product Not Found | Gravix' };
-  }
-
-  return {
-    title: `${product.name} Field Performance & Failure Analysis | Gravix`,
-    description: `${product.name} by ${product.manufacturer} — ${product.performance.totalApplications} documented applications, ${product.performance.failureRate}% field failure rate. View failure modes, root causes, and common application errors from real production data.`,
-    openGraph: {
-      title: `${product.name} Field Performance | Gravix`,
-      description: `Real production data: ${product.performance.totalApplications} applications, ${product.performance.failureRate}% failure rate. Top cause: ${product.performance.rootCauses[0]?.cause}.`,
-    },
-  };
-}
-
-// ============================================================================
-// Page Component
-// ============================================================================
-
-export default async function ProductPerformancePage({ params }: PageProps) {
-  const { manufacturer, slug } = await params;
-  const product = getProductPerformance(manufacturer, slug);
-
-  if (!product) {
-    notFound();
-  }
-
-  return <ProductPerformanceView product={product} />;
+export default function ProductPage(props: Props) {
+  const product = findProduct(props);
+  return (
+    <>
+      <main className="mx-auto max-w-2xl px-6 py-12">
+        <Link href="/products" className="text-blue-300 hover:underline">← Compare adhesives</Link>
+        <h1 className="my-6 text-4xl font-bold">Henkel LOCTITE {product.code}</h1>
+        <Evidence product={product} />
+        <Conditions />
+      </main>
+      <Footer />
+    </>
+  );
 }

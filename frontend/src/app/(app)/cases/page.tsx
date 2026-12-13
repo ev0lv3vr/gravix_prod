@@ -5,16 +5,6 @@ import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { api } from '@/lib/api';
 
-// Fallback mock data for when API returns empty
-const MOCK_CASES = [
-  { id: 'ca-debonding-aluminum-abs', title: 'Cyanoacrylate Debonding on Aluminum-ABS Assembly', summary: 'Production failure where CA bonds failed within 2 weeks. Root cause: surface contamination combined with thermal cycling.', material_category: 'Cyanoacrylate', failure_mode: 'Adhesive Failure', industry: 'Automotive', tags: ['CA', 'aluminum', 'ABS', 'thermal cycling'] },
-  { id: 'epoxy-cracking-electronics', title: 'Epoxy Cracking in High-Temperature Electronics', summary: 'Structural epoxy developed cracks after thermal cycling. CTE mismatch between ceramic substrate and rigid epoxy caused stress fractures.', material_category: 'Epoxy', failure_mode: 'Cohesive Failure', industry: 'Electronics', tags: ['epoxy', 'CTE', 'electronics'] },
-  { id: 'pu-softening-chemical', title: 'Polyurethane Adhesive Softening in Chemical Environment', summary: 'PU adhesive degraded when exposed to gasoline. Chemical incompatibility caused bond strength to drop below threshold.', material_category: 'Polyurethane', failure_mode: 'Cohesive Failure', industry: 'Automotive', tags: ['polyurethane', 'chemical', 'automotive'] },
-  { id: 'silicone-uv-construction', title: 'Silicone Sealant Discoloration from UV Exposure', summary: 'Outdoor silicone sealant turned yellow after 6 months. Non-UV-stabilized formulation used in direct sunlight application.', material_category: 'Silicone', failure_mode: 'Mixed Mode', industry: 'Construction', tags: ['silicone', 'UV', 'outdoor'] },
-  { id: 'acrylic-substrate-medical', title: 'Acrylic Bond Substrate Failure on Medical Device', summary: 'Substrate failure on thin-wall polycarbonate housing. Bond exceeded substrate strength, causing housing crack during drop test.', material_category: 'Acrylic', failure_mode: 'Substrate Failure', industry: 'Medical Device', tags: ['acrylic', 'medical', 'polycarbonate'] },
-  { id: 'anaerobic-threadlock-vibration', title: 'Anaerobic Threadlocker Failure Under Vibration', summary: 'Threadlocker failed on bolts subjected to high-frequency vibration. Insufficient cure time before assembly went into service.', material_category: 'Anaerobic', failure_mode: 'Adhesive Failure', industry: 'Aerospace', tags: ['anaerobic', 'vibration', 'aerospace'] },
-];
-
 const MATERIALS = ['All Materials', 'Cyanoacrylate', 'Epoxy', 'Polyurethane', 'Silicone', 'Acrylic', 'Anaerobic'];
 const FAILURE_MODES = ['All Failure Modes', 'Adhesive Failure', 'Cohesive Failure', 'Mixed Mode', 'Substrate Failure'];
 const INDUSTRIES = ['All Industries', 'Automotive', 'Aerospace', 'Electronics', 'Medical Device', 'Construction'];
@@ -27,23 +17,25 @@ export default function CasesPage() {
   const [cases, setCases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Fetch cases from API with filters
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
+    setFailed(false);
     const filters: import('@/lib/types').CaseFilters = {};
     if (materialFilter !== 'All Materials') filters.materialCategory = materialFilter;
     if (failureModeFilter !== 'All Failure Modes') filters.failureMode = failureModeFilter;
     
     api.listCases(filters)
-      .then(data => {
-        // Use API data if available, otherwise use mock data
-        setCases(data.length > 0 ? data : MOCK_CASES);
-      })
+      .then(data => { if (!cancelled) setCases(data); })
       .catch(() => {
-        // Fallback to mock data on error
-        setCases(MOCK_CASES);
+        if (!cancelled) {
+          setCases([]);
+          setFailed(true);
+        }
       })
-      .finally(() => setLoading(false));
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [materialFilter, failureModeFilter]);
 
   const filtered = cases.filter(c => {
@@ -67,7 +59,7 @@ export default function CasesPage() {
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-white mb-2">Failure Case Library</h1>
         <p className="text-base text-[#94A3B8]">
-          Real-world adhesive failure cases, anonymized and shared to help engineers learn faster.
+          Browse published investigations by material and failure mode.
         </p>
       </div>
 
@@ -123,7 +115,7 @@ export default function CasesPage() {
           </div>
 
           {filtered.length === 0 && (
-            <div className="text-center py-16 text-[#64748B]">No cases found matching your filters.</div>
+            <div className="text-center py-16 text-[#64748B]">{failed ? 'The case library is temporarily unavailable.' : 'No published cases match these filters.'}</div>
           )}
         </>
       )}

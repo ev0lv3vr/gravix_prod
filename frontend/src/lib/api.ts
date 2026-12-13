@@ -409,7 +409,7 @@ export class ApiClient {
   }
 
   async getCase(id: string): Promise<Case> {
-    const response = await fetch(`${API_URL}/cases/${id}`);
+    const response = await fetch(`${API_URL}/cases/${encodeURIComponent(id)}`, { headers: await this.getAuthHeaders() });
     if (!response.ok) {
       throw new Error('Failed to fetch case');
     }
@@ -481,7 +481,7 @@ export class ApiClient {
   }
 
   async createCheckoutSession(params: {
-    price_id?: string;
+    price_id: string;
     success_url: string;
     cancel_url: string;
   }): Promise<{ checkout_url: string }> {
