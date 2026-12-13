@@ -623,6 +623,9 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
             <DialogDescription className="text-text-secondary">
               {view === 'magic-sent' ? 'We sent a sign-in link to ' : 'Check your email to verify your account. We sent a confirmation link to '} <strong className="text-white">{submittedEmail}</strong>.
             </DialogDescription>
+            <p className="mt-3 text-sm text-slate-300">
+              Open the newest link on this device in the same browser you’re using now.
+            </p>
             <div className="flex flex-wrap gap-3 justify-center mt-6">
               <Button
                 variant="ghost"

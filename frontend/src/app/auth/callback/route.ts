@@ -14,6 +14,15 @@ export async function GET(request: Request) {
   const type = searchParams.get('type');
   const next = authReturnPath(searchParams.get('next') ?? '');
 
+  // Preserve only the allowlisted destination. Never carry the code, token or
+  // upstream error text into a retry page or a subsequent email.
+  function retry(missingVerifier = false) {
+    const url = new URL('/auth/error', origin);
+    if (next !== '/dashboard') url.searchParams.set('next', next);
+    if (missingVerifier) url.searchParams.set('reason', 'browser');
+    return NextResponse.redirect(url, { headers: { 'Cache-Control': 'no-store' } });
+  }
+
   const cookieStore = cookies();
 
   const supabase = createServerClient(
@@ -39,6 +48,7 @@ export async function GET(request: Request) {
     if (!error) {
       return NextResponse.redirect(new URL(next, origin));
     }
+    return retry(error.code === 'pkce_code_verifier_not_found');
   }
 
   // Email confirmation / password reset — uses token_hash
@@ -53,5 +63,5 @@ export async function GET(request: Request) {
     }
   }
 
-  return NextResponse.redirect(new URL('/auth/error', origin));
+  return retry();
 }

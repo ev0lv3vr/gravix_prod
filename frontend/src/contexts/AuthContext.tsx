@@ -12,7 +12,7 @@ interface AuthContextType {
   loading: boolean;
   signUp: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
-  sendMagicLink: (email: string) => Promise<{ error: AuthError | null }>;
+  sendMagicLink: (email: string, returnTo?: string) => Promise<{ error: AuthError | null }>;
   signInWithGoogle: () => Promise<{ error: AuthError | null }>;
   resetPassword: (email: string) => Promise<{ error: AuthError | null }>;
   signOut: () => Promise<void>;
@@ -39,12 +39,13 @@ function clearFastPathAuthTokens() {
   }
 }
 
-function callbackUrl() {
+function callbackUrl(returnTo?: string) {
   const { origin, pathname } = window.location;
   const url = new URL('/auth/callback', origin);
   const template = new URLSearchParams(window.location.search).get('template');
-  const next = authReturnPath(pathname.endsWith('/report') && template === 'ford_global_8d'
-    ? pathname + '?template=ford_global_8d' : pathname);
+  const destination = pathname.endsWith('/report') && template === 'ford_global_8d'
+    ? pathname + '?template=ford_global_8d' : pathname;
+  const next = authReturnPath(returnTo ?? destination);
   if (next !== '/dashboard') url.searchParams.set('next', next);
   return url.toString();
 }
@@ -198,11 +199,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error };
   };
 
-  const sendMagicLink = async (email: string) => {
+  const sendMagicLink = async (email: string, returnTo?: string) => {
     if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: { emailRedirectTo: callbackUrl() },
+      options: { emailRedirectTo: callbackUrl(returnTo) },
     });
     return { error };
   };

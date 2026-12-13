@@ -316,8 +316,83 @@ test('an exhausted specification quota is independent of failure analysis usage'
 
 // The Next callback exchanges a code on the server, outside Playwright's
 // browser routes. Run a loopback-only provider for this part of the flow.
+async function codeProvider(expectedChallenge: string) {
+  const user = { id: 'fixture', email: 'engineer@example.invalid', aud: 'authenticated',
+    role: 'authenticated', app_metadata: {}, user_metadata: {} };
+  let exchanges = 0;
+  const provider = createServer(async (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.url === '/auth/v1/user') return res.end(JSON.stringify(user));
+    if (req.url === '/auth/v1/token?grant_type=pkce' && req.method === 'POST' && !exchanges) {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const { auth_code, code_verifier } = JSON.parse(body);
+      const challenge = createHash('sha256').update(code_verifier || '').digest('base64url');
+      if (auth_code === 'single-use-code' && challenge === expectedChallenge) {
+        exchanges++;
+        return res.end(JSON.stringify({ user, access_token: 'fixture-access-token',
+          token_type: 'bearer', expires_in: 3600, refresh_token: 'fixture-refresh' }));
+      }
+    }
+    res.writeHead(400).end('{}');
+  });
+  provider.listen(3200, '127.0.0.1');
+  await once(provider, 'listening');
+  return { provider, exchanges: () => exchanges };
+}
+
 test.describe('magic link', () => {
   test.describe.configure({ mode: 'serial', timeout: 60_000 });
+
+  test('a link opened in another browser can restart sign-in and return to saved work', async ({ page }) => {
+    const calls = await services(page, 'pro');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/auth/callback?next=%2Fhistory&code=old-fixture-code');
+    await expect(page.getByText(/couldn’t find the original request/)).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('next')).toBe('/history');
+    expect(page.url()).not.toContain('old-fixture-code');
+    expect(calls.magicLink).toBe('');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.getByLabel('Email address').fill('engineer@example.invalid');
+    await page.getByRole('button', { name: 'Send new link' }).click();
+    await expect(page.getByText('Check your inbox')).toBeVisible();
+    const callback = new URL(calls.magicLink);
+    expect(callback.searchParams.get('next')).toBe('/history');
+    expect(calls.challenge).toBeTruthy();
+    const { provider, exchanges } = await codeProvider(calls.challenge);
+    try {
+      callback.searchParams.set('code', 'single-use-code');
+      await page.goto(callback.href);
+      await expect(page.getByRole('heading', { name: 'Analysis History' })).toBeVisible();
+      expect(exchanges()).toBe(1);
+    } finally {
+      provider.close();
+      provider.closeAllConnections();
+    }
+  });
+
+  test('an expired link never forwards unrelated parameters or an external return URL', async ({ page }) => {
+    const calls = await services(page);
+    await page.goto('/auth/callback?next=https%3A%2F%2Fexample.invalid&error_description=fixture-detail');
+    await expect(page.getByText(/expired or already been used/)).toBeVisible();
+    expect(new URL(page.url()).search).toBe('');
+    await page.getByLabel('Email address').fill('engineer@example.invalid');
+    await page.getByRole('button', { name: 'Send new link' }).click();
+    await expect(page.getByText('Check your inbox')).toBeVisible();
+    expect(calls.magicLink).toBe(new URL('/auth/callback', page.url()).href);
+  });
+
+  test('recovery keeps a password reset separate from sign-in', async ({ page }) => {
+    const calls = await services(page);
+    await page.goto('/auth/callback?next=/auth/reset');
+    await expect(page.getByRole('button', { name: 'Send reset link' })).toBeVisible();
+    await page.getByLabel('Email address').fill('engineer@example.invalid');
+    const request = page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/auth/v1/recover');
+    await page.getByRole('button', { name: 'Send reset link' }).click();
+    expect(new URL((await request).url()).searchParams.get('redirect_to')).toBe(
+      new URL('/auth/callback?next=/auth/reset', page.url()).href);
+    expect(calls.magicLink).toBe('');
+  });
 
   for (const separateTab of [false, true]) {
     test('resumes once in the original tab when opened in ' + (separateTab ? 'a new tab' : 'the same tab'), async ({ page }) => {
@@ -334,33 +409,13 @@ test.describe('magic link', () => {
       expect(calls.challenge).toBeTruthy();
       callback.searchParams.set('code', 'single-use-code');
 
-      const user = { id: 'fixture', email: 'engineer@example.invalid', aud: 'authenticated',
-        role: 'authenticated', app_metadata: {}, user_metadata: {} };
-      let exchanges = 0;
-      const provider = createServer(async (req, res) => {
-        res.setHeader('Content-Type', 'application/json');
-        if (req.url === '/auth/v1/user') return res.end(JSON.stringify(user));
-        if (req.url === '/auth/v1/token?grant_type=pkce' && req.method === 'POST' && !exchanges) {
-          let body = '';
-          for await (const chunk of req) body += chunk;
-          const { auth_code, code_verifier } = JSON.parse(body);
-          const challenge = createHash('sha256').update(code_verifier || '').digest('base64url');
-          if (auth_code === 'single-use-code' && challenge === calls.challenge) {
-            exchanges++;
-            return res.end(JSON.stringify({ user, access_token: 'fixture-access-token',
-              token_type: 'bearer', expires_in: 3600, refresh_token: 'fixture-refresh' }));
-          }
-        }
-        res.writeHead(400).end('{}');
-      });
-      provider.listen(3200, '127.0.0.1');
-      await once(provider, 'listening');
+      const { provider, exchanges } = await codeProvider(calls.challenge);
       try {
         const target = separateTab ? await page.context().newPage() : page;
         const other = separateTab ? await services(target) : undefined;
         await target.goto(callback.href);
         await expect(target).toHaveURL(/\/failure$/);
-        expect(exchanges).toBe(1);
+        expect(exchanges()).toBe(1);
         await page.bringToFront();
         await expect.poll(() => calls.failures.length).toBe(1);
         expect(calls.failures).toMatchObject([{ substrate_a: 'Steel', substrate_b: 'ABS' }]);
