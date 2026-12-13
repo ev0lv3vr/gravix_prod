@@ -132,7 +132,7 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
   if (status === 'success' && data) {
     const pct = Math.round(data.confidenceScore * 100);
     return (
-      <div className="space-y-6 pb-24">
+      <div className="space-y-6">
         {/* 1. Diagnosis summary */}
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -304,11 +304,11 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
         {analysisId && <FeedbackPrompt analysisId={analysisId} />}
 
         {/* 10. Action bar */}
-        <div className="fixed bottom-0 left-0 right-0 md:left-[calc(45%+1px)] bg-[#0A1628] border-t border-[#1F2937] p-4 z-50">
-          <div className="flex flex-col sm:flex-row gap-3">
+        <div className="border-t border-[#1F2937] pt-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               onClick={handleExportPdf}
               disabled={!analysisId || isExportingPdf}
             >
@@ -321,7 +321,7 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
             </Button>
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               asChild
             >
               <a href={buildExpertReviewMailto({
@@ -334,10 +334,10 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
               </a>
             </Button>
             {onRunSpecAnalysis && (
-              <Button onClick={onRunSpecAnalysis} variant="outline" className="flex-1 min-h-[44px]">Run Spec Analysis →</Button>
+              <Button onClick={onRunSpecAnalysis} variant="outline" className="h-auto min-h-[44px] whitespace-normal py-2 text-center">Run Spec Analysis →</Button>
             )}
             {onNewAnalysis && (
-              <Button onClick={onNewAnalysis} className="flex-1 min-h-[44px]">New Analysis</Button>
+              <Button onClick={onNewAnalysis} className="h-auto min-h-[44px] whitespace-normal py-2 text-center">New Analysis</Button>
             )}
           </div>
         </div>

@@ -104,7 +104,7 @@ export function FeedbackPrompt({
       <h3 className="text-sm font-medium text-[#94A3B8] mb-4">
         Was this analysis helpful?
       </h3>
-      <div className="flex gap-3 mb-4">
+      <div className="flex flex-wrap gap-3 mb-4">
         <button
           onClick={() => handleThumbClick(true)}
           data-testid="feedback-helpful"

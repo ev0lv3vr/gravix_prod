@@ -128,7 +128,7 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
   if (status === 'success' && data) {
     const pct = Math.round(data.confidenceScore * 100);
     return (
-      <div className="space-y-6 pb-24">
+      <div className="space-y-6">
         {/* 1. Summary header */}
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -373,11 +373,11 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
         {specId && <FeedbackPrompt specId={specId} />}
 
         {/* 10. Action bar */}
-        <div className="fixed bottom-0 left-0 right-0 md:left-[calc(45%+1px)] bg-[#0A1628] border-t border-[#1F2937] p-4 z-50">
-          <div className="flex flex-col sm:flex-row gap-3">
+        <div className="border-t border-[#1F2937] pt-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               onClick={handleExportPdf}
               disabled={!specId || isExportingPdf}
             >
@@ -390,7 +390,7 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
             </Button>
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               asChild
             >
               <a href={buildExpertReviewMailto({
@@ -402,11 +402,11 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
                 Request Expert Review
               </a>
             </Button>
-            <Button variant="outline" className="flex-1 min-h-[44px]" asChild>
+            <Button variant="outline" className="h-auto min-h-[44px] whitespace-normal py-2 text-center" asChild>
               <a href="/failure">Run Failure Analysis</a>
             </Button>
             {onNewAnalysis && (
-              <Button onClick={onNewAnalysis} className="flex-1 min-h-[44px]">New Spec</Button>
+              <Button onClick={onNewAnalysis} className="h-auto min-h-[44px] whitespace-normal py-2 text-center">New Spec</Button>
             )}
           </div>
         </div>

@@ -211,6 +211,39 @@ class TestReportNullSafety:
         html = _generate_generic_8d_html(investigation, actions)
         assert "GQ-2026-0001" in html
 
+    def test_spec_pdf_accepts_partial_rows_and_preserves_materials(self):
+        from services.pdf_generator import generate_spec_pdf
+
+        spec = {
+            "substrate_a": "Steel & zinc", "substrate_b": "ABS <grade A>",
+            "recommended_spec": {"title": "Epoxy", "chemistry": "Two-part"},
+            "product_characteristics": None, "application_guidance": None,
+            "warnings": None, "alternatives": [{"name": "Acrylic", "pros": None, "cons": None}],
+        }
+        with patch("weasyprint.HTML") as renderer:
+            generate_spec_pdf(spec, is_free=False)
+            html = renderer.call_args.kwargs["string"]
+        assert "Steel &amp; zinc / ABS &lt;grade A&gt;" in html
+        assert "Epoxy" in html and "Acrylic" in html
+        assert "Surface Preparation" not in html and "None" not in html
+
+    def test_spec_pdf_keeps_guidance_when_recommendation_is_null(self):
+        from services.pdf_generator import generate_spec_pdf
+
+        spec = {
+            "recommended_spec": None, "alternatives": None,
+            "application_guidance": {
+                "surface_prep": "Clean and dry", "application_tips": None,
+                "curing_notes": ["Observe cure time"], "mistakes_to_avoid": ["Excess pressure"],
+            },
+        }
+        with patch("weasyprint.HTML") as renderer:
+            generate_spec_pdf(spec)
+            html = renderer.call_args.kwargs["string"]
+        assert "<li>Clean and dry</li>" in html
+        assert "<li>Observe cure time</li>" in html and "<li>Excess pressure</li>" in html
+        assert "Application Tips" not in html and "None" not in html
+
     def test_analysis_pdf_sections_survive_null_confidence(self):
         from services.pdf_generator import generate_analysis_pdf
 

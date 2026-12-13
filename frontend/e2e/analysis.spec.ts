@@ -112,6 +112,34 @@ for (const kind of ['spec', 'failure'] as const) {
   });
 }
 
+for (const kind of ['spec', 'failure'] as const) {
+  test(kind + ' keeps feedback and PDF actions reachable on phones', async ({ page }) => {
+    const calls = await services(page, 'pro');
+    await page.setViewportSize({ width: kind === 'spec' ? 390 : 320, height: 700 });
+    await page.goto(kind === 'spec' ? '/tool' : '/failure');
+    await fill(page, kind);
+    await signIn(page);
+    const pdf = page.getByRole('button', { name: 'Export PDF' });
+    const download = page.waitForEvent('download');
+    await pdf.click();
+    await download;
+    await page.getByTestId('feedback-helpful').click();
+    const submit = page.getByRole('button', { name: 'Submit Feedback' });
+    await submit.click();
+    await expect(page.getByTestId('feedback-success')).toBeVisible();
+    expect(calls.pdf).toBe(1);
+    expect(calls.feedback).toHaveLength(1);
+    expect(calls.feedback[0][kind === 'spec' ? 'spec_id' : 'analysis_id']).toBe('report-1');
+    for (const width of [320, 390, 768, 1024]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect.poll(() => pdf.evaluate(el => {
+        const actions = el.parentElement!;
+        return actions.scrollWidth <= actions.clientWidth && actions.getBoundingClientRect().right <= innerWidth;
+      })).toBe(true);
+    }
+  });
+}
+
 test('spec resumes once after a reload, signs in, downloads PDF and submits feedback', async ({ page }) => {
   const calls = await services(page, 'pro');
   await page.goto('/tool');
