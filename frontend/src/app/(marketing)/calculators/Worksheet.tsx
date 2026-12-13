@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useFormReady } from '@/hooks/useFormReady';
 import { Download } from 'lucide-react';
 import { fields, example, estimate, trialCalendar, type Inputs } from '@/lib/production';
 
@@ -19,6 +20,7 @@ function download(name: string, type: string, content: string) {
 }
 
 export function Worksheet() {
+  const ready = useFormReady();
   const [values, setValues] = useState(example);
   const [date, setDate] = useState('');
   const result = estimate(values);
@@ -58,13 +60,13 @@ export function Worksheet() {
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-xl font-semibold">Trial inputs</h2>
-          <button type="button" onClick={() => setValues(example)} className="text-sm text-blue-300 hover:underline">Reset example</button>
+          <button disabled={!ready} type="button" onClick={() => setValues(example)} className="text-sm text-blue-300 hover:underline">Reset example</button>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           {keys.map(key => (
             <label key={key} className="text-sm text-slate-300">
               {fields[key]}
-              <input className="mt-2 block w-full rounded-lg border border-slate-600 bg-slate-900 px-4 py-3 font-mono text-base text-white focus:border-blue-400"
+              <input disabled={!ready} className="mt-2 block w-full rounded-lg border border-slate-600 bg-slate-900 px-4 py-3 font-mono text-base text-white focus:border-blue-400"
                 type="text" inputMode={['parts', 'bonds', 'target'].includes(key) ? 'numeric' : 'decimal'}
                 value={values[key]} onChange={e => setValues({ ...values, [key]: e.target.value })} />
             </label>
@@ -76,10 +78,10 @@ export function Worksheet() {
           download('gravix-review.ics', 'text/calendar;charset=utf-8', trialCalendar(date, new Date(), crypto.randomUUID()));
         }}>
           <label className="block font-medium">Optional trial review date
-            <input type="date" required className="mt-2 block rounded border border-slate-600 bg-slate-900 p-2 text-white [color-scheme:dark]"
+            <input disabled={!ready} type="date" required className="mt-2 block rounded border border-slate-600 bg-slate-900 p-2 text-white [color-scheme:dark]"
               value={date} onChange={e => setDate(e.target.value)} />
           </label>
-          <button className="my-2 text-blue-300 hover:underline">Download calendar reminder</button>
+          <button disabled={!ready} className="my-2 text-blue-300 hover:underline">Download calendar reminder</button>
           <p className="text-sm text-slate-400">Import the file to schedule a 9 am local review. No email is sent.</p>
         </form>
       </div>
@@ -96,7 +98,7 @@ export function Worksheet() {
           ) : <p role="alert">Enter positive whole counts for parts and bonds, positive usage and nonnegative stock and cost. Use up to six decimal places and smaller batches for large values.</p>}
         </div>
         <p className="mt-2 text-sm leading-6 text-slate-400">The case count assumes 30 bottles of a single grade and rounds up separately. Confirm case pricing and pack size before ordering.</p>
-        <button disabled={!result} onClick={saveSheet} className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-3 font-semibold hover:bg-blue-500 disabled:opacity-50">
+        <button disabled={!ready || !result} onClick={saveSheet} className="mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-3 font-semibold hover:bg-blue-500 disabled:opacity-50">
           <Download size={18} /> Download trial worksheet
         </button>
         <a href="#supply" className="mt-4 block text-center text-sm text-blue-200 hover:underline">

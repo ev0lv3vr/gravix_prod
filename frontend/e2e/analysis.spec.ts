@@ -470,6 +470,34 @@ for (const kind of ['spec', 'failure'] as const) {
   });
 }
 
+for (const scenario of [
+  { path: '/tool', input: '[data-testid="spec-substrate-a"]', value: 'Steel' },
+  { path: '/guides', input: 'main input[type=search]', value: 'aluminum peel' },
+  { path: '/auth/error', input: '#retry-email', value: 'engineer@example.invalid' },
+]) {
+  test('waits for scripts before accepting edits at ' + scenario.path, async ({ page }) => {
+    await services(page);
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    await page.route(/\/_next\/static\/.*\.js(\?|$)/, async route => {
+      await waiting;
+      await route.continue();
+    });
+    const field = page.locator(scenario.input);
+    try {
+      await page.goto(scenario.path, { waitUntil: 'commit' });
+      await expect(field).toBeVisible();
+      await expect(field).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(field).toBeEditable();
+    await field.fill(scenario.value);
+    if (scenario.path === '/tool') await page.getByTestId('spec-substrate-b').fill('ABS');
+    await expect(field).toHaveValue(scenario.value);
+  });
+}
+
 test('sign-in and signup stay inside a narrow viewport with keyboard focus contained', async ({ page }) => {
   await services(page);
   await page.setViewportSize({ width: 320, height: 568 });

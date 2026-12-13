@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { useFormReady } from '@/hooks/useFormReady';
 import { guides } from '@/lib/guides';
 
 export function SearchGuides() {
+  const ready = useFormReady();
   const [query, setQuery] = useState('');
   const results = guides.filter(g => {
     const text = [g.title, g.intro, ...g.sections.flat()].join(' ').toLowerCase();
@@ -13,7 +15,7 @@ export function SearchGuides() {
   return (
     <>
       <label className="my-8 block text-slate-300">Search by material, problem or process
-        <input type="search" placeholder="Try EPDM or cost per bond" value={query} onChange={e => setQuery(e.target.value)}
+        <input disabled={!ready} type="search" placeholder="Try EPDM or cost per bond" value={query} onChange={e => setQuery(e.target.value)}
           className="mt-2 w-full rounded-lg border border-slate-600 bg-slate-900 px-4 py-3 text-white" />
       </label>
       {!results.length && <p role="status">No matching guide. Try a broader search.</p>}

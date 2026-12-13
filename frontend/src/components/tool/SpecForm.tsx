@@ -7,6 +7,7 @@ import { MultiSelectChips, type ChipOption } from '@/components/forms/MultiSelec
 import { ConditionalSubField } from '@/components/forms/ConditionalSubField';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import { HydratedForm } from '@/components/forms/HydratedForm';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -259,7 +260,7 @@ export function SpecForm({ onSubmit, initialData, retrySeconds = 0, isLoading = 
     <div>
       <h2 className="text-xl font-semibold text-white mb-6">Specify a Material</h2>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <HydratedForm onSubmit={handleSubmit} className="space-y-5">
         {/* ═══════════════════ ZONE 1: Core Fields ═══════════════════ */}
 
         {/* 1. Substrate 1 + 2 — side-by-side on desktop */}
@@ -568,7 +569,7 @@ export function SpecForm({ onSubmit, initialData, retrySeconds = 0, isLoading = 
         >
           {retrySeconds ? `Try again in ${retrySeconds}s` : isLoading ? 'Generating…' : 'Generate Specification →'}
         </Button>
-      </form>
+      </HydratedForm>
     </div>
   );
 }

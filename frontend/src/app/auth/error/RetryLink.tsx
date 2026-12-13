@@ -4,6 +4,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { MailCheck, MailPlus, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { HydratedForm } from '@/components/forms/HydratedForm';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/contexts/AuthContext';
 import { PREVIEW_OFFLINE } from '@/lib/env';
@@ -60,7 +61,7 @@ export function RetryLink({ next, missingVerifier }: { next: string; missingVeri
             {PREVIEW_OFFLINE ? (
               <p role="alert" className="mt-4 text-sm text-slate-300">Sign-in is unavailable in this preview.</p>
             ) : (
-              <form onSubmit={submit} className="mt-5 space-y-3">
+              <HydratedForm onSubmit={submit} className="mt-5 space-y-3">
                 <label htmlFor="retry-email" className="block text-sm font-medium text-white">Email address</label>
                 <Input id="retry-email" type="email" autoComplete="email" required value={email}
                   onChange={e => setEmail(e.target.value)} className="h-12 text-base" />
@@ -72,7 +73,7 @@ export function RetryLink({ next, missingVerifier }: { next: string; missingVeri
                   {state === 'sending' ? 'Sending…' : reset ? 'Send reset link' : 'Send new link'}
                   <ArrowRight aria-hidden="true" className="h-4 w-4" />
                 </Button>
-              </form>
+              </HydratedForm>
             )}
           </>
         )}
