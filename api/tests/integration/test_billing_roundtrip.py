@@ -16,8 +16,8 @@ from dependencies import get_current_user
 from routers import billing, pricing
 
 
-def signed_event(kind, obj):
-    event = {"id": "evt_local", "object": "event", "type": kind, "data": {"object": obj}}
+def signed_event(kind, obj, live=False):
+    event = {"id": "evt_local", "livemode": live, "object": "event", "type": kind, "data": {"object": obj}}
     payload = json.dumps(event).encode()
     timestamp = str(int(time.time()))
     mac = hmac.new(settings.stripe_webhook_secret.encode(), timestamp.encode() + b"." + payload, hashlib.sha256)
@@ -39,7 +39,7 @@ async def test_checkout_and_signed_webhook_lifecycle(key, entitlement, monkeypat
     app.dependency_overrides[get_current_user] = lambda: user
 
     def quote(pid):
-        return {"id": pid, "unit_amount": 12345, "active": True, "currency": "usd",
+        return {"id": pid, "livemode": False, "unit_amount": 12345, "active": True, "currency": "usd",
                 "billing_scheme": "per_unit", "recurring": {
                     "interval": "month", "interval_count": 1, "usage_type": "licensed"}}
 
@@ -85,3 +85,32 @@ async def test_checkout_and_signed_webhook_lifecycle(key, entitlement, monkeypat
                 users.update.reset_mock()
                 assert (await client.post("/billing/webhook", **update)).status_code == 200
                 users.update.assert_called_once_with({"plan": plan})
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("env", "key", "live", "expected"), [
+    ("production", "sk_live_fixture", False, 400),
+    ("production", "sk_test_fixture", False, 400),
+    ("production", "rk_live_fixture", None, 400),
+    ("staging", "sk_test_fixture", True, 400),
+    ("staging", "rk_test_fixture", False, 200),
+    ("production", "rk_live_fixture", True, 200),
+])
+async def test_signed_webhook_isolation(monkeypatch, env, key, live, expected):
+    monkeypatch.setattr(settings, "environment", env)
+    monkeypatch.setattr(settings, "stripe_secret_key", key)
+    monkeypatch.setattr(settings, "stripe_webhook_secret", "whsec_local_only")
+    app = FastAPI()
+    app.include_router(billing.router)
+    purchase = {"object": "checkout.session", "customer": "cus_local", "subscription": "sub_local"}
+    body = signed_event("checkout.session.completed", purchase, live)
+    with patch("services.stripe_service.get_supabase") as db, \
+         patch.object(stripe.Subscription, "retrieve") as subscription:
+        subscription.return_value = {"customer": "cus_local", "status": "incomplete"}
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            assert (await client.post("/billing/webhook", **body)).status_code == expected
+        if expected == 400:
+            db.assert_not_called()
+            subscription.assert_not_called()
+        else:
+            db.assert_called_once()
+            subscription.assert_called_once_with("sub_local")

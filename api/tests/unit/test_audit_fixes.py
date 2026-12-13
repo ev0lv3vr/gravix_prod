@@ -127,6 +127,7 @@ class TestStripeSubscriptionStatus:
 
         event = {
             "type": "customer.subscription.created",
+            "livemode": False,
             "data": {
                 "object": {
                     "customer": "cus_1",
@@ -157,6 +158,7 @@ class TestStripeSubscriptionStatus:
 
         event = {
             "type": "customer.subscription.updated",
+            "livemode": False,
             "data": {
                 "object": {
                     "customer": "cus_1",

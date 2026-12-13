@@ -16,6 +16,12 @@ A Vercel preview without isolated services supports the public tools. It shows a
 
 The build rejects known production addresses and incomplete settings. It cannot verify what database an unfamiliar API hostname uses. Confirm isolation at the service before attaching it. Keep `NEXT_PUBLIC_TEST_MODE` off for ordinary sign-in. Use test sessions only on isolated fixtures. Never enable a test token issuer on a service with live data or provider credentials.
 
+## Separate Stripe environments
+
+Use a dedicated Stripe sandbox for staging. Set `ENVIRONMENT=staging` in the staging API, use a sandbox key with the required permissions and register `/billing/webhook` on that API only. Check the destination in Stripe before sending events. Use a different signing secret for each endpoint. Production requires `ENVIRONMENT=production` or `prod` and a live key. The API verifies signatures and checks the event mode against both the key and environment before any entitlement changes.
+
+Set distinct monthly USD prices for `STRIPE_PRICE_ID_PRO` and `STRIPE_PRICE_ID_QUALITY`. The legacy `STRIPE_PRICE_ID_TEAM` is for existing subscriptions. Without a separate Quality ID, the API hides its price and refuses new Quality checkouts. Do not copy IDs between sandbox and live mode.
+
 ## Verify the candidate
 
 - Review the browser network log for unexpected production hosts. Submit a complete analysis, open the sign-in link and verify one result and one usage increment. Confirm cancelling sign-in keeps the form and consumes no quota.
