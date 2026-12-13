@@ -224,3 +224,29 @@ for (const kind of ['spec', 'failure'] as const) {
     expect(calls.specs.length + calls.failures.length).toBe(0);
   });
 }
+
+test('sign-in and signup stay inside a narrow viewport with keyboard focus contained', async ({ page }) => {
+  await services(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/tool');
+  await fill(page, 'spec');
+  const modal = page.getByRole('dialog');
+  await expect(page.getByTestId('auth-email')).toBeFocused();
+  for (const view of ['sign-in', 'signup']) {
+    if (view === 'signup') await page.getByTestId('auth-signup-link').click();
+    await expect(modal).toBeVisible();
+    const fit = await modal.evaluate(dialog => {
+      const box = dialog.getBoundingClientRect();
+      return {
+        inBounds: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+        horizontalOverflow: dialog.scrollWidth - dialog.clientWidth,
+        pageLocked: getComputedStyle(document.body).overflow === 'hidden',
+      };
+    });
+    expect(fit).toEqual({ inBounds: true, horizontalOverflow: 0, pageLocked: true });
+    await page.keyboard.press('Tab');
+    await expect.poll(() => modal.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  }
+  await page.getByTestId('auth-modal-close').click();
+  await expect(page.getByTestId('spec-substrate-a')).toHaveValue('Steel');
+});

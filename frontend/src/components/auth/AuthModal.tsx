@@ -253,7 +253,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
     }
   };
 
-  const inputClass = 'h-11 bg-brand-900 border-[#374151] text-white placeholder:text-text-tertiary text-sm';
+  const inputClass = 'h-11 bg-brand-900 border-[#374151] text-white placeholder:text-text-tertiary min-w-0 text-base sm:text-sm';
 
   const PasswordToggle = () => (
     <button
@@ -272,7 +272,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
       type="button"
       variant="outline"
       size="lg"
-      className="w-full border-brand-600 text-white hover:bg-brand-700 h-12"
+      className="w-full whitespace-normal px-2 text-base sm:px-6 sm:text-lg border-brand-600 text-white hover:bg-brand-700 h-12"
       onClick={handleGoogleSignIn}
       disabled={isLoading}
     >
@@ -305,7 +305,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent aria-modal="true" data-testid="auth-modal" closeTestId="auth-modal-close"
-        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] overflow-y-auto overscroll-contain bg-brand-800 border-brand-700 rounded-2xl p-6 sm:p-10">
+        className="grid-cols-1 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] overflow-y-auto overscroll-contain bg-brand-800 border-brand-700 rounded-2xl px-4 py-6 min-[360px]:px-6 sm:p-10 [overflow-wrap:anywhere]">
         {/* Sign In */}
         {view === 'sign-in' && (
           <>
@@ -335,7 +335,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <Label htmlFor="password" className="text-text-secondary">Password</Label>
                     <button
                       type="button"
@@ -606,7 +606,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
             <DialogDescription className="text-text-secondary">
               {view === 'magic-sent' ? 'We sent a sign-in link to ' : 'Check your email to verify your account. We sent a confirmation link to '} <strong className="text-white">{submittedEmail}</strong>.
             </DialogDescription>
-            <div className="flex gap-3 justify-center mt-6">
+            <div className="flex flex-wrap gap-3 justify-center mt-6">
               <Button
                 variant="ghost"
                 size="sm"
