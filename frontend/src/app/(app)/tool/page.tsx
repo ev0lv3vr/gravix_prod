@@ -6,6 +6,7 @@ import { SpecForm, type SpecFormData } from '@/components/tool/SpecForm';
 import { SpecResults, type SpecResultData } from '@/components/tool/SpecResults';
 import { UpgradeModal } from '@/components/shared/UpgradeModal';
 import { AuthModal } from '@/components/auth/AuthModal';
+import { useRetryDelay } from '@/hooks/useRetryDelay';
 import { useAnalysisAuth } from '@/hooks/useAnalysisAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsageTracking } from '@/hooks/useUsageTracking';
@@ -16,6 +17,7 @@ import { UsageCounter } from '@/components/shared/UsageCounter';
 type Status = 'idle' | 'loading' | 'complete' | 'error';
 
 export default function SpecToolPage() {
+  const { seconds, handleThrottle } = useRetryDelay();
   const [status, setStatus] = useState<Status>('idle');
   const [resultData, setResultData] = useState<SpecResultData | null>(null);
   const [specId, setSpecId] = useState<string | null>(null);
@@ -174,11 +176,12 @@ export default function SpecToolPage() {
         setUpgradeModalOpen(true);
         setStatus('idle');
       } else {
+        handleThrottle(err);
         setErrorMessage(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
         setStatus('error');
       }
     }
-  }, [isExhausted, refreshPlan]);
+  }, [isExhausted, refreshPlan, handleThrottle]);
 
   const auth = useAnalysisAuth('spec', executeSubmit);
 
@@ -192,12 +195,12 @@ export default function SpecToolPage() {
         formPanel={<>
           <UsageCounter kind="spec" />
           {status === 'error' && <p role="alert" className="mb-4 text-amber-200">{errorMessage}</p>}
-          <SpecForm key={auth.restored ? 'restored' : 'new'} initialData={auth.restored} onSubmit={auth.submit} isLoading={status === 'loading'} />
+          <SpecForm key={auth.restored ? 'restored' : 'new'} initialData={auth.restored} onSubmit={auth.submit} retrySeconds={seconds} isLoading={status === 'loading'} />
         </>}
         resultsPanel={<SpecResults status={resultsStatus} data={resultData} specId={specId} errorMessage={errorMessage} onNewAnalysis={handleNewAnalysis} isFree={!user || plan === 'free'} />}
       />
       <UpgradeModal kind="spec" open={upgradeModalOpen} onOpenChange={setUpgradeModalOpen} onUpgrade={() => window.location.href = '/pricing'} />
-      <AuthModal open={auth.open} onOpenChange={auth.onOpenChange} fromFormSubmit />
+      <AuthModal open={auth.open} onOpenChange={auth.onOpenChange} incomplete={auth.incomplete} fromFormSubmit />
     </>
   );
 }

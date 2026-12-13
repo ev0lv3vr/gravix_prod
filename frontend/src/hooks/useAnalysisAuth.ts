@@ -14,7 +14,8 @@ export function useAnalysisAuth<T>(tool: 'spec' | 'failure', run: (data: T) => P
   const { isLoading: planLoading } = usePlan();
   const [open, setOpen] = useState(false);
   const [restored, setRestored] = useState<T>();
-  const pending = useRef<T>();
+  const [incomplete, setIncomplete] = useState(false);
+  const pending = useRef<{ data: T; complete: boolean; expires: number }>();
   const key = `gravix_${tool}_form`;
   const intent = `${key}_intent`;
 
@@ -35,9 +36,12 @@ export function useAnalysisAuth<T>(tool: 'spec' | 'failure', run: (data: T) => P
       const id = sessionStorage.getItem(intent);
       if (!id || id !== localStorage.getItem(intent)) return;
       const raw = localStorage.getItem(key);
-      if (raw && Date.now() < Number(id.split(':')[0])) {
+      const [deadline, , mode] = id.split(':');
+      const expires = Number(deadline);
+      if (raw && Date.now() < expires) {
         const data = JSON.parse(raw) as T;
-        pending.current = data;
+        pending.current = { data, complete: mode === 'submit', expires };
+        setIncomplete(mode !== 'submit');
         setRestored(data);
         setOpen(true);
       } else {
@@ -50,17 +54,22 @@ export function useAnalysisAuth<T>(tool: 'spec' | 'failure', run: (data: T) => P
 
   useEffect(() => {
     if (!user || loading || planLoading || !pending.current) return;
-    const data = pending.current;
+    const { data, complete, expires } = pending.current;
     clear();
     setOpen(false);
-    void run(data);
+    if (complete && Date.now() < expires) void run(data);
   }, [user, loading, planLoading, clear, run]);
 
-  function submit(data: T) {
-    if (user) return run(data);
-    pending.current = data;
+  function submit(data: T, complete = true) {
+    if (user) {
+      if (complete) return run(data);
+      return;
+    }
+    const expires = Date.now() + 30 * 60_000;
+    setIncomplete(!complete);
+    pending.current = { data, complete, expires };
     try {
-      const id = `${Date.now() + 30 * 60_000}:${crypto.randomUUID()}`;
+      const id = `${expires}:${crypto.randomUUID()}:${complete ? 'submit' : 'draft'}`;
       sessionStorage.setItem(intent, id);
       localStorage.setItem(key, JSON.stringify(data));
       localStorage.setItem(intent, id);
@@ -73,5 +82,5 @@ export function useAnalysisAuth<T>(tool: 'spec' | 'failure', run: (data: T) => P
     setOpen(next);
   }
 
-  return { submit, restored, open, onOpenChange };
+  return { submit, restored, open, onOpenChange, incomplete };
 }

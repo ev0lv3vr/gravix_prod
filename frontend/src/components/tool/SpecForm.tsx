@@ -42,8 +42,9 @@ interface SpecFormData {
 }
 
 interface SpecFormProps {
-  onSubmit: (data: SpecFormData) => void;
+  onSubmit: (data: SpecFormData, complete: boolean) => void;
   isLoading?: boolean;
+  retrySeconds?: number;
   initialData?: SpecFormData;
 }
 
@@ -149,7 +150,7 @@ const PRODUCT_SUGGESTIONS: SuggestionCategory[] = [
 ];
 
 // ─── Component ─────────────────────────────────────────────────
-export function SpecForm({ onSubmit, initialData, isLoading = false }: SpecFormProps) {
+export function SpecForm({ onSubmit, initialData, retrySeconds = 0, isLoading = false }: SpecFormProps) {
   const [formData, setFormData] = useState<SpecFormData>(initialData ?? {
     substrateA: '',
     substrateB: '',
@@ -239,9 +240,7 @@ export function SpecForm({ onSubmit, initialData, isLoading = false }: SpecFormP
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (validate()) {
-      onSubmit(formData);
-    }
+    if (!isLoading && !retrySeconds) onSubmit(formData, validate());
   };
 
   const updateField = <K extends keyof SpecFormData>(key: K, value: SpecFormData[K]) => {
@@ -272,7 +271,6 @@ export function SpecForm({ onSubmit, initialData, isLoading = false }: SpecFormP
             value={formData.substrateA}
             onChange={(v) => updateField('substrateA', v)}
             required
-            autoFocus
             recentKey="gravix_recent_substrates_a"
             error={errors.substrateA}
             data-testid="spec-substrate-a"
@@ -566,9 +564,9 @@ export function SpecForm({ onSubmit, initialData, isLoading = false }: SpecFormP
           type="submit"
           data-testid="spec-submit"
           className="w-full h-12 bg-accent-500 hover:bg-accent-600 text-white text-base font-medium mt-8"
-          disabled={isLoading}
+          disabled={isLoading || retrySeconds > 0}
         >
-          {isLoading ? 'Generating…' : 'Generate Specification →'}
+          {retrySeconds ? `Try again in ${retrySeconds}s` : isLoading ? 'Generating…' : 'Generate Specification →'}
         </Button>
       </form>
     </div>

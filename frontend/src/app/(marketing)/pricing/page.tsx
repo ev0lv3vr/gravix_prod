@@ -47,6 +47,11 @@ export default function Pricing() {
     if (quotes && !quotes[key]) refreshQuotes();
   }
 
+  function signInToReview(key: PaidPlan) {
+    try { sessionStorage.setItem('gravix_review_plan', key); } catch { /* optional */ }
+    setSignIn(true);
+  }
+
   function closeSignIn() {
     setSignIn(false);
     try { sessionStorage.removeItem('gravix_review_plan'); } catch { /* optional */ }
@@ -61,8 +66,7 @@ export default function Pricing() {
     const quote = quotes?.[key];
     if (!quote || busy || checkingAccount || subscribed) return;
     if (!session?.access_token) {
-      try { sessionStorage.setItem('gravix_review_plan', key); } catch { /* optional */ }
-      setSignIn(true);
+      signInToReview(key);
       return;
     }
     setBusy(key);
@@ -129,6 +133,11 @@ export default function Pricing() {
               onClick={() => selected && checkout(selected)}>
               {busy ? 'Opening Stripe…' : !offer ? 'Checkout unavailable' : session ? 'Continue to Stripe' : 'Sign in to continue'}
             </button>
+            {!session && selected && quotes && !offer && (
+              <button onClick={() => signInToReview(selected)} className="text-blue-300 hover:underline">
+                Already subscribed? Sign in to check your plan
+              </button>
+            )}
             {quotes && (!offer || error) && (
               <div className="flex flex-wrap justify-between gap-4 text-blue-300">
                 <button onClick={refreshQuotes}>Recheck price</button>

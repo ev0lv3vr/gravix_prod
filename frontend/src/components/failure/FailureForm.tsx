@@ -34,8 +34,9 @@ import {
 export type FailureFormData = FailureAnalysisFormData;
 
 interface FailureFormProps {
-  onSubmit: (data: FailureAnalysisFormData) => void;
+  onSubmit: (data: FailureAnalysisFormData, complete?: boolean) => void;
   isLoading?: boolean;
+  retrySeconds?: number;
   initialData?: FailureFormData;
 }
 
@@ -89,7 +90,7 @@ const ADHESIVE_TYPE_SUGGESTIONS: SuggestionCategory[] = [
   },
 ];
 
-export function FailureForm({ onSubmit, initialData, isLoading = false }: FailureFormProps) {
+export function FailureForm({ onSubmit, initialData, retrySeconds = 0, isLoading = false }: FailureFormProps) {
   const { user } = useAuth();
   const { isExhausted } = useUsageTracking();
   const { allowed: canUploadPhotos } = usePlanGate('analysis.photos');
@@ -184,7 +185,11 @@ export function FailureForm({ onSubmit, initialData, isLoading = false }: Failur
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (uploading || isLoading || !validate()) return;
+    if (uploading || isLoading || retrySeconds) return;
+    if (!validate()) {
+      if (!user) onSubmit(formData, false);
+      return;
+    }
     setUploadError('');
 
     // Upload photos if any
@@ -511,9 +516,9 @@ export function FailureForm({ onSubmit, initialData, isLoading = false }: Failur
                 ? 'bg-[#374151] text-[#64748B] cursor-not-allowed'
                 : 'bg-accent-500 hover:bg-accent-600 text-white'
             )}
-            disabled={isLoading || uploading || !!isAtLimit}
+            disabled={isLoading || uploading || !!isAtLimit || retrySeconds > 0}
           >
-            {uploading ? 'Uploading photos…' : submitLabel}
+            {retrySeconds ? `Try again in ${retrySeconds}s` : uploading ? 'Uploading photos…' : submitLabel}
           </Button>
 
           {uploadError && <p role="alert" className="mt-2 text-amber-200">{uploadError}</p>}

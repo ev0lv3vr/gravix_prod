@@ -9,6 +9,7 @@ import { FailureResults, type FailureResultData } from '@/components/failure/Fai
 import { GuidedInvestigation } from '@/components/failure/GuidedInvestigation';
 import { UpgradeModal } from '@/components/shared/UpgradeModal';
 import { AuthModal } from '@/components/auth/AuthModal';
+import { useRetryDelay } from '@/hooks/useRetryDelay';
 import { useAnalysisAuth } from '@/hooks/useAnalysisAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsageTracking } from '@/hooks/useUsageTracking';
@@ -33,6 +34,7 @@ function FailurePageContent() {
 
 function StandardFailureAnalysis() {
   const router = useRouter();
+  const { seconds, handleThrottle } = useRetryDelay();
   const [status, setStatus] = useState<Status>('idle');
   const [resultData, setResultData] = useState<FailureResultData | null>(null);
   const [analysisId, setAnalysisId] = useState<string | null>(null);
@@ -181,11 +183,12 @@ function StandardFailureAnalysis() {
         setUpgradeModalOpen(true);
         setStatus('idle');
       } else {
+        handleThrottle(err);
         setErrorMessage(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
         setStatus('error');
       }
     }
-  }, [isExhausted, refreshPlan]);
+  }, [isExhausted, refreshPlan, handleThrottle]);
 
   const auth = useAnalysisAuth<FailureFormData>('failure', async (formData) => {
     // Sprint 11: Guided Investigation mode → redirect to guided UI
@@ -225,7 +228,7 @@ function StandardFailureAnalysis() {
         formPanel={<>
           <UsageCounter />
           {status === 'error' && <p role="alert" className="mb-4 text-amber-200">{errorMessage}</p>}
-          <FailureForm key={auth.restored ? 'restored' : 'new'} initialData={auth.restored} onSubmit={auth.submit} isLoading={status === 'loading'} />
+          <FailureForm key={auth.restored ? 'restored' : 'new'} initialData={auth.restored} onSubmit={auth.submit} retrySeconds={seconds} isLoading={status === 'loading'} />
         </>}
         resultsPanel={
           <FailureResults
@@ -240,7 +243,7 @@ function StandardFailureAnalysis() {
         }
       />
       <UpgradeModal open={upgradeModalOpen} onOpenChange={setUpgradeModalOpen} onUpgrade={() => window.location.href = '/pricing'} />
-      <AuthModal open={auth.open} onOpenChange={auth.onOpenChange} fromFormSubmit />
+      <AuthModal open={auth.open} onOpenChange={auth.onOpenChange} incomplete={auth.incomplete} fromFormSubmit />
     </>
   );
 }

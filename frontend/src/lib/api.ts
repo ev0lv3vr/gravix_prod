@@ -9,12 +9,14 @@ import type { FailureAnalysis, SpecRequest, Case, User } from './types';
 export class ApiError extends Error {
   status: number;
   detail: unknown;
+  retryAfter?: number;
 
-  constructor(message: string, status: number, detail?: unknown) {
+  constructor(message: string, status: number, detail?: unknown, retryAfter?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -23,8 +25,8 @@ async function analysisError(response: Response, fallback: string) {
   const message = typeof body.detail === 'string' ? body.detail : body.message || fallback;
   const retry = Number(response.headers.get('Retry-After') || body.retry_after);
   if (response.status === 429 && !/monthly/i.test(message)) {
-    const delay = Number.isFinite(retry) && retry > 0 ? `in ${Math.ceil(retry)} seconds` : 'shortly';
-    return new ApiError(`Rate limit reached. Try again ${delay}. Your inputs are still here.`, 429, body.detail);
+    const delay = Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : undefined;
+    return new ApiError('Rate limit reached. Please wait before trying again. Your inputs are still here.', 429, body.detail, delay);
   }
   return new ApiError(message, response.status, body.detail);
 }

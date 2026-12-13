@@ -21,6 +21,7 @@ interface AuthModalProps {
   onOpenChange: (open: boolean) => void;
   /** When true, shows microcopy that analysis data has been saved. Set when modal is triggered from a form submit. */
   fromFormSubmit?: boolean;
+  incomplete?: boolean;
 }
 
 function PasswordStrength({ password }: { password: string }) {
@@ -65,7 +66,7 @@ function StrengthRule({ met, label }: { met: boolean; label: string }) {
   );
 }
 
-export function AuthModal({ open, onOpenChange, fromFormSubmit = false }: AuthModalProps) {
+export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomplete = false }: AuthModalProps) {
   const [view, setView] = useState<AuthView>('sign-in');
   const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
@@ -303,7 +304,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false }: AuthMo
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent data-testid="auth-modal" closeTestId="auth-modal-close"
+      <DialogContent aria-modal="true" data-testid="auth-modal" closeTestId="auth-modal-close"
         className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] overflow-y-auto overscroll-contain bg-brand-800 border-brand-700 rounded-2xl p-6 sm:p-10">
         {/* Sign In */}
         {view === 'sign-in' && (
@@ -391,7 +392,9 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false }: AuthMo
 
               {fromFormSubmit && (
                 <p className="text-xs text-text-tertiary text-center italic mt-2">
-                  Your inputs are saved. Sign in to run the analysis or close to keep editing.
+                  {incomplete
+                    ? 'Sign in to continue your draft. Finish the required fields before running an analysis.'
+                    : 'Your inputs are saved. Sign in to run the analysis or close to keep editing.'}
                 </p>
               )}
             </div>
@@ -486,7 +489,9 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false }: AuthMo
 
               {fromFormSubmit && (
                 <p className="text-xs text-text-tertiary text-center italic mt-2">
-                  Your inputs are saved. Sign in to run the analysis or close to keep editing.
+                  {incomplete
+                    ? 'Sign in to continue your draft. Finish the required fields before running an analysis.'
+                    : 'Your inputs are saved. Sign in to run the analysis or close to keep editing.'}
                 </p>
               )}
             </div>

@@ -61,7 +61,7 @@ async function services(page: Page, plan: 'free' | 'pro' = 'free') {
       return route.fulfill({ headers, json: { cases_improved: 1, id: 'fb' } });
     }
     (path === '/specify' ? calls.specs : calls.failures).push(body);
-    if (calls.throttle) return route.fulfill({ status: 429, headers: { ...headers, 'Retry-After': '19' },
+    if (calls.throttle) return route.fulfill({ status: 429, headers: { ...headers, 'Retry-After': '4' },
       json: { detail: 'Rate limit exceeded' } });
     return route.fulfill({ headers, json: {
       id: 'report-1', confidence_score: 0.7, knowledge_evidence_count: 12,
@@ -152,10 +152,15 @@ test('temporary 429 shows a retry delay and keeps the inputs editable', async ({
   await page.goto('/tool');
   await fill(page, 'spec');
   await signIn(page);
-  await expect(page.getByRole('alert').filter({ hasText: /19 seconds/ })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: /Rate limit reached/ })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  const retry = page.getByTestId('spec-submit');
+  await expect(retry).toBeDisabled();
+  await expect(retry).toHaveText(/Try again in/);
   calls.throttle = false;
-  await page.getByTestId('spec-submit').click();
+  await expect(retry).toBeEnabled({ timeout: 7000 });
+  expect(calls.specs).toHaveLength(1);
+  await retry.click();
   await expect(page.getByText('Fixture epoxy', { exact: true })).toBeVisible();
   expect(calls.specs).toHaveLength(2);
 });
@@ -198,3 +203,24 @@ test('upgrade requires a verified Stripe price, a session and a final confirmati
   await expect(page).toHaveURL('https://checkout.stripe.com/c/pay/fixture');
   expect(calls.checkout).toMatchObject([{ price_id: 'price_pro_test' }]);
 });
+
+for (const kind of ['spec', 'failure'] as const) {
+  test(kind + ' opens sign-in on a partial draft without submitting invalid data', async ({ page }) => {
+    const calls = await services(page);
+    await page.goto(kind === 'spec' ? '/tool' : '/failure');
+    const submit = page.getByTestId(kind + '-submit');
+    await submit.click();
+    await expect(page.getByRole('dialog', { name: 'Sign in to Gravix' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    const first = page.getByTestId(kind + '-substrate-a');
+    await first.fill('Aluminum');
+    await first.press('Tab');
+    await submit.click();
+    await expect(page.getByText(/continue your draft/)).toBeVisible();
+    await signIn(page);
+    await expect(page.getByText(/remaining this month/)).toBeVisible();
+    await expect(first).toHaveValue('Aluminum');
+    await expect(page.getByTestId(kind + '-substrate-b')).toHaveValue('');
+    expect(calls.specs.length + calls.failures.length).toBe(0);
+  });
+}

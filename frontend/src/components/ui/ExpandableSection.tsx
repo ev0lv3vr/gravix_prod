@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useId } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -19,6 +19,7 @@ export function ExpandableSection({
   children,
   'data-testid': dataTestId,
 }: ExpandableSectionProps) {
+  const panelId = useId();
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [hasHydrated, setHasHydrated] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -57,6 +58,8 @@ export function ExpandableSection({
       <button
         ref={triggerRef}
         type="button"
+        aria-expanded={expanded}
+        aria-controls={panelId}
         onClick={toggle}
         data-testid={dataTestId}
         className="flex items-center gap-2 text-sm text-[#94A3B8] hover:text-white transition-colors py-2 w-full text-left"
@@ -70,8 +73,10 @@ export function ExpandableSection({
         <span>{label}</span>
       </button>
 
-      {/* Animated content */}
+      {/* Closed controls must be absent from the tab order and accessibility tree. */}
       <div
+        id={panelId}
+        hidden={!expanded}
         className={cn(
           'overflow-hidden transition-all duration-300 ease-out',
           expanded ? 'max-h-[5000px] opacity-100' : 'max-h-0 opacity-0'
