@@ -6,13 +6,59 @@ Supports multiple templates: Generic 8D and Ford Global 8D.
 
 import logging
 from datetime import datetime, timezone
-from io import BytesIO
+from html import escape
 from typing import Optional
 
-from weasyprint import HTML, CSS
+from weasyprint import HTML
 from database import get_supabase
 
 logger = logging.getLogger(__name__)
+
+
+def _report_values(value):
+    """Render text literally. Omit empty fields so template defaults apply to SQL NULLs."""
+    if isinstance(value, dict):
+        return {k: _report_values(v) for k, v in value.items()
+                if v is not None and not (isinstance(v, str) and not v.strip())}
+    if isinstance(value, list):
+        return [_report_values(v) for v in value if v is not None]
+    return escape(value) if isinstance(value, str) else value
+
+
+def _report_people(db, investigation: dict, actions: list[dict]) -> dict:
+    """Resolve only people on this investigation. Never fall back to emails or IDs."""
+    roles = ("team_lead_user_id", "champion_user_id", "approver_user_id")
+    requested = {investigation.get(role) for role in roles}
+    requested.update(action.get("owner_user_id") for action in actions)
+    requested.discard(None)
+    if not requested:
+        return {}
+
+    # The server role bypasses RLS. A role or action reference alone is not
+    # permission to read an unrelated profile.
+    allowed = {investigation.get("user_id"), investigation.get("created_by")}
+    if requested - allowed:
+        members = (db.table("investigation_members").select("user_id")
+                   .eq("investigation_id", investigation["id"]).execute())
+        allowed.update(member["user_id"] for member in members.data or [])
+    ids = sorted(requested & allowed)
+    if not ids:
+        return {}
+    profiles = db.table("users").select("id,name").in_("id", ids).execute()
+    return {row["id"]: row["name"].strip() for row in profiles.data or []
+            if row.get("id") in ids and (row.get("name") or "").strip()}
+
+
+def _assigned_name(person_id, names: dict) -> str:
+    if not person_id:
+        return "Unassigned"
+    return names.get(person_id, "Assigned (name unavailable)")
+
+
+def _quantity(value) -> str:
+    if value is None:
+        return "N/A"
+    return f"{value} unit" if value == 1 else f"{value} units"
 
 
 def _format_date(dt_str: Optional[str]) -> str:
@@ -40,7 +86,7 @@ def _generate_generic_8d_html(investigation: dict, actions: list[dict]) -> str:
             return "<p><em>No actions recorded</em></p>"
         rows = ""
         for action in action_list:
-            owner = (action.get('owner_user_id') or 'N/A')[:8]
+            owner = action.get('owner_label', 'Unassigned')
             status_val = action.get('status') or 'open'
             rows += f"""
             <tr>
@@ -229,9 +275,9 @@ def _generate_generic_8d_html(investigation: dict, actions: list[dict]) -> str:
         
         <div class="section">
             <h2>D1 — Team Formation</h2>
-            <p><strong>Team Lead:</strong> {investigation.get('team_lead_user_id', 'N/A')}</p>
-            <p><strong>Champion:</strong> {investigation.get('champion_user_id', 'N/A')}</p>
-            <p><strong>Approver:</strong> {investigation.get('approver_user_id', 'N/A')}</p>
+            <p><strong>Team Lead:</strong> {investigation.get('team_lead_label', 'Unassigned')}</p>
+            <p><strong>Champion:</strong> {investigation.get('champion_label', 'Unassigned')}</p>
+            <p><strong>Approver:</strong> {investigation.get('approver_label', 'Unassigned')}</p>
         </div>
         
         <div class="section">
@@ -240,7 +286,7 @@ def _generate_generic_8d_html(investigation: dict, actions: list[dict]) -> str:
             <p><strong>Where in Process:</strong> {investigation.get('where_in_process', 'N/A')}</p>
             <p><strong>When Detected:</strong> {_format_date(investigation.get('when_detected'))}</p>
             <p><strong>How Detected:</strong> {investigation.get('how_detected', 'N/A')}</p>
-            <p><strong>Quantity Affected:</strong> {investigation.get('defect_quantity', 'N/A')} units</p>
+            <p><strong>Quantity Affected:</strong> {_quantity(investigation.get('defect_quantity'))}</p>
         </div>
         
         <div class="section">
@@ -279,7 +325,7 @@ def _generate_generic_8d_html(investigation: dict, actions: list[dict]) -> str:
         
         {f'''
         <div class="signature-block">
-            <p><strong>Approved By:</strong> {investigation.get('approver_user_id', 'N/A')}</p>
+            <p><strong>Approved By:</strong> {investigation.get('approver_label', 'Unassigned')}</p>
             <p><strong>Date:</strong> {_format_date(investigation.get('closed_at'))}</p>
         </div>
         ''' if investigation.get('closed_at') else ''}
@@ -341,7 +387,7 @@ def _generate_vda_8d_html(investigation: dict, actions: list[dict]) -> str:
         for a in alist:
             rows += f"""<tr>
                 <td>{a.get('description','N/A')}</td>
-                <td>{(a.get('owner_user_id') or 'N/A')[:8]}</td>
+                <td>{a.get('owner_label', 'Unassigned')}</td>
                 <td>{_format_date(a.get('due_date'))}</td>
                 <td>{a.get('status','open').upper()}</td>
                 <td>{a.get('verification_results','—')}</td>
@@ -394,7 +440,7 @@ def _generate_vda_8d_html(investigation: dict, actions: list[dict]) -> str:
       </div>
 
       <div class='section'><h2>D1 — Team</h2>
-        <p>Lead: {investigation.get('team_lead_user_id','N/A')} | Champion: {investigation.get('champion_user_id','N/A')} | Approver: {investigation.get('approver_user_id','N/A')}</p>
+        <p>Lead: {investigation.get('team_lead_label', 'Unassigned')} | Champion: {investigation.get('champion_label', 'Unassigned')} | Approver: {investigation.get('approver_label', 'Unassigned')}</p>
       </div>
       <div class='section'><h2>D2 — Problem Description</h2>
         <p><strong>What failed:</strong> {investigation.get('what_failed','N/A')}</p>
@@ -497,7 +543,7 @@ def _generate_as9100_capa_html(investigation: dict, actions: list[dict]) -> str:
         if not alist:
             return "<p><em>No actions recorded</em></p>"
         rows = "".join(
-            f"<tr><td>{a.get('description','N/A')}</td><td>{(a.get('owner_user_id') or 'N/A')[:8]}</td><td>{_format_date(a.get('due_date'))}</td><td>{a.get('status','open').upper()}</td><td>{a.get('verification_results','—')}</td></tr>"
+            f"<tr><td>{a.get('description','N/A')}</td><td>{a.get('owner_label', 'Unassigned')}</td><td>{_format_date(a.get('due_date'))}</td><td>{a.get('status','open').upper()}</td><td>{a.get('verification_results','—')}</td></tr>"
             for a in alist
         )
         return f"<table><thead><tr><th>Action</th><th>Owner</th><th>Due</th><th>Status</th><th>Verification</th></tr></thead><tbody>{rows}</tbody></table>"
@@ -605,7 +651,13 @@ async def generate_8d_pdf(
     if not generator:
         raise ValueError(f"Unknown template: {template_key}")
 
-    html_content = generator(investigation, actions)
+    names = _report_people(db, investigation, actions)
+    report = dict(investigation)
+    for role in ("team_lead", "champion", "approver"):
+        report[f"{role}_label"] = _assigned_name(investigation.get(f"{role}_user_id"), names)
+    rows = [dict(action, owner_label=_assigned_name(action.get("owner_user_id"), names))
+            for action in actions]
+    html_content = generator(_report_values(report), _report_values(rows))
 
     try:
         pdf_bytes = HTML(string=html_content).write_pdf()

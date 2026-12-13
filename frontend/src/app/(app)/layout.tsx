@@ -13,7 +13,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Wake backend immediately on any authenticated page load
   // This fires a cheap /health ping so Render spins up while the user sees the UI
   useEffect(() => {
-    fetch(`${API_URL}/health`, { method: 'GET', priority: 'low' as RequestPriority }).catch(() => {});
+    fetch(`${API_URL}/health`, { method: 'GET', priority: 'low' as RequestPriority })
+      .then(response => response.text()) // Finish the response stream even when the body is unused.
+      .catch(() => {});
   }, []);
 
   return (
