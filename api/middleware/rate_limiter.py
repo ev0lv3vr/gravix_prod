@@ -66,13 +66,19 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     # otherwise the limits silently never apply.
     RULES = {
         "/analyze": (10, 60, "user"),  # 10 req/min per user
-        "/api/analyze": (10, 60, "user"),
         "/specify": (10, 60, "user"),  # 10 req/min per user
-        "/api/specify": (10, 60, "user"),
         "/v1/stats/public": (60, 60, "ip"),  # 60 req/min per IP
         "/api/auth/signin": (5, 300, "ip"),  # 5 req/5min per IP (brute force)
         "/api/auth/signup": (3, 3600, "ip"),  # 3 req/hour per IP
         "/api/auth/magic-link": (5, 300, "ip"),  # 5 req/5min per IP
+    }
+
+    # Route aliases must share the same budget as their canonical endpoint.
+    ALIASES = {
+        "/api/analyze": "/analyze",
+        "/api/failure-analysis": "/analyze",
+        "/api/specify": "/specify",
+        "/api/spec": "/specify",
     }
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
@@ -80,9 +86,13 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 
         # Find matching rule
         path = request.url.path
+        for alias, canonical in self.ALIASES.items():
+            if path == alias or path.startswith(alias + "/"):
+                path = canonical + path[len(alias):]
+                break
         limit_rule = None
         for prefix, rule in self.RULES.items():
-            if path.startswith(prefix):
+            if path == prefix or path.startswith(prefix + "/"):
                 limit_rule = (prefix, rule)
                 break
 
@@ -117,6 +127,8 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             return JSONResponse(
                 status_code=429,
                 content={
+                    "code": "rate_limited",
+                    "retry_after": window,
                     "detail": f"Rate limit exceeded. Maximum {limit} requests per "
                     f"{window // 60} minute{'s' if window > 60 else ''}. "
                     f"Please try again later."

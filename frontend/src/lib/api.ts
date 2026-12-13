@@ -18,6 +18,17 @@ export class ApiError extends Error {
   }
 }
 
+async function analysisError(response: Response, fallback: string) {
+  const body = await response.json().catch(() => ({}));
+  const message = typeof body.detail === 'string' ? body.detail : body.message || fallback;
+  const retry = Number(response.headers.get('Retry-After') || body.retry_after);
+  if (response.status === 429 && !/monthly/i.test(message)) {
+    const delay = Number.isFinite(retry) && retry > 0 ? `in ${Math.ceil(retry)} seconds` : 'shortly';
+    return new ApiError(`Rate limit reached. Try again ${delay}. Your inputs are still here.`, 429, body.detail);
+  }
+  return new ApiError(message, response.status, body.detail);
+}
+
 // Feedback types
 export type FeedbackSubmitData = {
   analysis_id?: string;
@@ -212,22 +223,6 @@ function mapUserProfile(u: ApiUserProfile): User {
 }
 
 export class ApiClient {
-  // Cache the session promise to avoid redundant getSession() calls
-  // within the same tick (e.g., 4 parallel API calls on dashboard load)
-  private _sessionPromise: Promise<Record<string, string>> | null = null;
-  private _sessionCacheMs = 0;
-
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    const now = Date.now();
-    // Reuse cached session for 5 seconds — covers parallel call bursts
-    if (this._sessionPromise && now - this._sessionCacheMs < 5000) {
-      return this._sessionPromise;
-    }
-    this._sessionPromise = this._fetchAuthHeaders();
-    this._sessionCacheMs = now;
-    return this._sessionPromise;
-  }
-
   /**
    * Try to read the Supabase access token directly from localStorage.
    * This avoids the async getSession() round-trip on initial page load.
@@ -268,7 +263,7 @@ export class ApiClient {
     }
   }
 
-  private async _fetchAuthHeaders(): Promise<Record<string, string>> {
+  private async getAuthHeaders(): Promise<Record<string, string>> {
     // Fast path: read token from localStorage (no async, no network)
     const cachedToken = this._getTokenFromStorage();
     if (cachedToken) {
@@ -325,9 +320,7 @@ export class ApiClient {
       body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      const msg = typeof error.detail === 'string' ? error.detail : (error.message || 'Failed to create analysis');
-      throw new ApiError(msg, response.status, error.detail);
+      throw await analysisError(response, 'Failed to create analysis');
     }
     return response.json();
   }
@@ -363,9 +356,7 @@ export class ApiClient {
       body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      const msg = typeof error.detail === 'string' ? error.detail : (error.message || 'Failed to create spec');
-      throw new ApiError(msg, response.status, error.detail);
+      throw await analysisError(response, 'Failed to create spec');
     }
     return response.json();
   }

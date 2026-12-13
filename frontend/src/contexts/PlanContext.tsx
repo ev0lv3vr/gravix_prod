@@ -118,6 +118,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [plan, setPlan] = useState<PlanTier>('free');
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
+  const [planOwner, setPlanOwner] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Track latest fetch to avoid stale responses overwriting newer data
@@ -167,6 +168,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   // Reset when user logs out, hydrate cache + fetch when user logs in/switches
   useEffect(() => {
     if (authLoading) return;
+    ++fetchIdRef.current;
+    setPlanOwner(userId);
 
     if (!userId) {
       purgeMismatchedCache(null);
@@ -215,11 +218,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   }, [userId, authLoading, fetchPlan]);
 
   const value: PlanContextValue = {
-    plan,
-    isAdmin,
-    usage,
+    plan: planOwner === userId ? plan : 'free',
+    isAdmin: planOwner === userId && isAdmin,
+    usage: planOwner === userId ? usage : null,
     refreshPlan: useCallback(() => fetchPlan(true), [fetchPlan]),
-    isLoading,
+    isLoading: isLoading || authLoading || planOwner !== userId,
   };
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;

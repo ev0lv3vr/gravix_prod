@@ -1,0 +1,200 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// Drive the same Supabase client as a browser sign-in. All provider requests
+// are intercepted. No account, message, analysis or payment leaves the test.
+async function services(page: Page, plan: 'free' | 'pro' = 'free') {
+  const calls = {
+    specs: [] as Record<string, unknown>[], failures: [] as Record<string, unknown>[],
+    feedback: [] as Record<string, unknown>[], checkout: [] as Record<string, unknown>[],
+    uploads: 0, pdf: 0, magicLink: '', quota: false, throttle: false, quoted: true,
+  };
+  const user = { id: 'fixture', role: 'authenticated', aud: 'authenticated',
+    email: 'engineer@example.invalid', app_metadata: {}, user_metadata: {}, plan };
+  const token = 'fixture-access-token';
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*',
+    'Access-Control-Allow-Methods': '*', 'Access-Control-Expose-Headers': 'Retry-After' };
+  await page.route('**/*', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (url.hostname === 'checkout.stripe.com') {
+      return route.fulfill({ contentType: 'text/html', body: 'Simulated hosted checkout' });
+    }
+    if (request.resourceType() !== 'fetch' && request.resourceType() !== 'xhr') return route.continue();
+    if (path === '/auth/v1/token') return route.fulfill({ headers, json: {
+      user, access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600,
+    } });
+    if (path === '/auth/v1/otp') {
+      calls.magicLink = url.searchParams.get('redirect_to') || '';
+      return route.fulfill({ headers, json: {} });
+    }
+    if (path === '/api/pricing/plans') return route.fulfill({ headers, json: {
+      source: 'stripe', currency: 'usd', plans: {
+        pro: { monthly: 79, price_id: calls.quoted ? 'price_pro_test' : undefined },
+      },
+    } });
+    if (path === '/users/me') return route.fulfill({ headers, json: user });
+    if (path === '/users/me/usage') return route.fulfill({ headers, json: {
+      plan, analyses_used: 0, analyses_limit: 5, specs_used: calls.quota ? 5 : 1, specs_limit: 5,
+    } });
+    if (!['/specify', '/analyze', '/analyze/upload-photo', '/v1/feedback', '/billing/checkout'].includes(path)
+      && !path.startsWith('/reports/')) return route.fulfill({ headers, json: [] });
+    if (request.headers().authorization !== 'Bearer ' + token) {
+      return route.fulfill({ headers, status: 401, json: { detail: 'Sign in required' } });
+    }
+    if (path.startsWith('/reports/')) {
+      calls.pdf++;
+      return route.fulfill({ headers, contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' });
+    }
+    if (path === '/analyze/upload-photo') {
+      calls.uploads++;
+      return route.fulfill({ headers, json: { url: 'https://example.invalid/' + calls.uploads + '.png' } });
+    }
+    const body = request.postDataJSON();
+    if (path === '/billing/checkout') {
+      calls.checkout.push(body);
+      return route.fulfill({ headers, json: { checkout_url: 'https://checkout.stripe.com/c/pay/fixture' } });
+    }
+    if (path === '/v1/feedback') {
+      calls.feedback.push(body);
+      return route.fulfill({ headers, json: { cases_improved: 1, id: 'fb' } });
+    }
+    (path === '/specify' ? calls.specs : calls.failures).push(body);
+    if (calls.throttle) return route.fulfill({ status: 429, headers: { ...headers, 'Retry-After': '19' },
+      json: { detail: 'Rate limit exceeded' } });
+    return route.fulfill({ headers, json: {
+      id: 'report-1', confidence_score: 0.7, knowledge_evidence_count: 12,
+      recommended_spec: { title: 'Fixture epoxy', chemistry: 'Epoxy' },
+      root_causes: [{ cause: 'Fixture surface contamination', confidence: 0.7, explanation: 'Inspect the surface' }],
+    } });
+  });
+  return calls;
+}
+
+async function fill(page: Page, kind: 'spec' | 'failure') {
+  if (kind === 'failure') await page.getByTestId('failure-description').fill('The steel insert fell off after curing overnight.');
+  // No Tab, dropdown selection, or mouse click between these fields.
+  await page.getByTestId(kind + '-substrate-a').fill('Steel');
+  await page.getByTestId(kind + '-substrate-b').fill('ABS');
+  await page.getByTestId(kind + '-submit').click();
+}
+
+async function signIn(page: Page) {
+  await page.getByTestId('auth-email').fill('engineer@example.invalid');
+  await page.getByTestId('auth-password').fill('Fixture1234');
+  await page.getByTestId('auth-signin-submit').click();
+  await expect(page.getByTestId('auth-modal')).toBeHidden();
+}
+
+for (const kind of ['spec', 'failure'] as const) {
+  const path = kind === 'spec' ? '/tool' : '/failure';
+  test(kind + ' keeps both materials across dismissal and never submits a cancelled request', async ({ page }) => {
+    const calls = await services(page);
+    await page.setViewportSize({ width: 375, height: 600 });
+    await page.goto(path);
+    await fill(page, kind);
+    const modal = page.getByRole('dialog', { name: 'Sign in to Gravix' });
+    await expect(modal).toBeVisible();
+    const box = await modal.boundingBox();
+    expect(box!.height).toBeLessThanOrEqual(600);
+    await page.getByTestId('auth-modal-close').click();
+    await expect(page.getByTestId(kind + '-substrate-a')).toHaveValue('Steel');
+    await expect(page.getByTestId(kind + '-substrate-b')).toHaveValue('ABS');
+    await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+    await signIn(page);
+    await expect(page.getByText(/remaining this month/)).toBeVisible();
+    expect(calls.specs.length + calls.failures.length).toBe(0);
+  });
+}
+
+test('spec resumes once after a reload, signs in, downloads PDF and submits feedback', async ({ page }) => {
+  const calls = await services(page, 'pro');
+  await page.goto('/tool');
+  await fill(page, 'spec');
+  await expect(page.getByTestId('auth-modal')).toBeVisible();
+  await page.reload();
+  await signIn(page);
+  await expect(page.getByText('Fixture epoxy', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('spec-substrate-a')).toHaveValue('Steel');
+  await expect(page.getByText(/Empirically Validated \(12\)/)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export PDF' }).click();
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/);
+  expect(calls.pdf).toBe(1);
+  await page.getByTestId('feedback-helpful').click();
+  await page.getByRole('button', { name: 'Submit Feedback' }).click();
+  await expect(page.getByTestId('feedback-success')).toBeVisible();
+  expect(calls.feedback).toMatchObject([{ spec_id: 'report-1', was_helpful: true }]);
+  expect(calls.specs).toMatchObject([{ substrate_a: 'Steel', substrate_b: 'ABS' }]);
+});
+
+test('failure diagnosis accepts two attachments only after paid sign-in', async ({ page }) => {
+  const calls = await services(page, 'pro');
+  await page.goto('/failure');
+  await page.getByTestId('nav-sign-in').click();
+  await signIn(page);
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4SsAAAAASUVORK5CYII=', 'base64');
+  await page.getByTestId('failure-photo-upload').setInputFiles(['a.png', 'b.png'].map(name => ({
+    name, mimeType: 'image/png', buffer: png,
+  })));
+  expect(calls.uploads).toBe(0);
+  await fill(page, 'failure');
+  await expect(page.getByText('Primary root cause')).toBeVisible();
+  expect(calls.uploads).toBe(2);
+  expect(calls.failures).toMatchObject([{ substrate_a: 'Steel', substrate_b: 'ABS',
+    defect_photos: ['https://example.invalid/1.png', 'https://example.invalid/2.png'] }]);
+});
+
+test('temporary 429 shows a retry delay and keeps the inputs editable', async ({ page }) => {
+  const calls = await services(page);
+  calls.throttle = true;
+  await page.goto('/tool');
+  await fill(page, 'spec');
+  await signIn(page);
+  await expect(page.getByRole('alert').filter({ hasText: /19 seconds/ })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  calls.throttle = false;
+  await page.getByTestId('spec-submit').click();
+  await expect(page.getByText('Fixture epoxy', { exact: true })).toBeVisible();
+  expect(calls.specs).toHaveLength(2);
+});
+
+test('an exhausted specification quota is independent of failure analysis usage', async ({ page }) => {
+  const calls = await services(page);
+  calls.quota = true;
+  await page.goto('/tool');
+  await fill(page, 'spec');
+  await signIn(page);
+  await expect(page.getByRole('dialog', { name: /Monthly specification limit/ })).toBeVisible();
+  expect(calls.specs).toHaveLength(0);
+});
+
+test('magic link returns to the active tool and requires no password', async ({ page }) => {
+  const calls = await services(page);
+  await page.goto('/failure');
+  await fill(page, 'failure');
+  await page.getByTestId('auth-email').fill('engineer@example.invalid');
+  await page.getByRole('button', { name: /Send magic link/ }).click();
+  await expect(page.getByText('Check your inbox')).toBeVisible();
+  expect(new URL(calls.magicLink).searchParams.get('next')).toBe('/failure');
+  expect(calls.failures).toHaveLength(0);
+});
+
+test('upgrade requires a verified Stripe price, a session and a final confirmation', async ({ page }) => {
+  const calls = await services(page);
+  calls.quoted = false;
+  await page.goto('/pricing');
+  await page.getByRole('button', { name: 'Upgrade to Pro' }).click();
+  await expect(page.getByText(/Checkout is paused/)).toBeVisible();
+  expect(calls.checkout).toHaveLength(0);
+  calls.quoted = true;
+  await page.getByRole('button', { name: 'Recheck price' }).click();
+  await page.getByRole('button', { name: 'Sign in to continue' }).click();
+  await signIn(page);
+  await expect(page.getByText(/79.00 USD per month/)).toBeVisible();
+  expect(calls.checkout).toHaveLength(0);
+  await page.getByRole('button', { name: 'Continue to Stripe' }).click();
+  await expect(page).toHaveURL('https://checkout.stripe.com/c/pay/fixture');
+  expect(calls.checkout).toMatchObject([{ price_id: 'price_pro_test' }]);
+});

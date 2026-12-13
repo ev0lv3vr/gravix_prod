@@ -35,7 +35,7 @@ async def create_spec(
     if not can_use_spec(user):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Monthly spec limit reached. Upgrade your plan for unlimited specs.",
+            detail="Monthly spec limit reached. Check your plan or wait for the next reset.",
         )
 
     db = get_supabase()

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback, useId } from 'react';
 import { X, Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SuggestionCategory, SuggestionItem } from '@/lib/substrate-suggestions';
@@ -61,19 +61,16 @@ export function Combobox({
   autoFocus,
   'data-testid': dataTestId,
 }: ComboboxProps) {
-  const [inputValue, setInputValue] = useState(value);
+  // The parent owns the visible text, including pasted or autofilled values.
+  // Moving focus without a mouse click or Tab must not lose a substrate.
+  const inputValue = value;
+  const inputId = useId();
   const [isOpen, setIsOpen] = useState(false);
   const [highlightIndex, setHighlightIndex] = useState(-1);
   const [recentSelections, setRecentSelections] = useState<string[]>([]);
 
-  const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-
-  // Sync external value → internal input
-  useEffect(() => {
-    setInputValue(value);
-  }, [value]);
 
   // Load recent selections from localStorage
   useEffect(() => {
@@ -226,27 +223,10 @@ export function Combobox({
   const selectItem = useCallback((name: string) => {
     const actualName = name === '__use_as_entered__' ? inputValue.trim() : name;
     onChange(actualName);
-    setInputValue(actualName);
     saveToRecent(actualName);
     setIsOpen(false);
     setHighlightIndex(-1);
   }, [onChange, inputValue, saveToRecent]);
-
-  // Click outside
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-        // If user has typed something, accept it
-        if (inputValue.trim() && inputValue.trim() !== value) {
-          onChange(inputValue.trim());
-        }
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [isOpen, inputValue, value, onChange]);
 
   // Keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -303,13 +283,12 @@ export function Combobox({
 
   const handleClear = () => {
     onChange('');
-    setInputValue('');
     setIsOpen(false);
     inputRef.current?.focus();
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setInputValue(e.target.value);
+    onChange(e.target.value);
     setIsOpen(true);
     setHighlightIndex(-1);
   };
@@ -321,9 +300,14 @@ export function Combobox({
   const showFuzzySection = inputValue.trim() && matched.length === 0 && fuzzyMatched.length > 0;
 
   return (
-    <div ref={containerRef} className="relative">
+    <div className="relative" onBlur={(event) => {
+      if (event.currentTarget.contains(event.relatedTarget)) return;
+      if (value !== value.trim()) onChange(value.trim());
+      setIsOpen(false);
+      setHighlightIndex(-1);
+    }}>
       {/* Label */}
-      <label className="text-[13px] font-medium text-[#94A3B8] mb-1.5 block">
+      <label htmlFor={inputId} className="text-[13px] font-medium text-[#94A3B8] mb-1.5 block">
         {label}
         {required && <span className="text-red-500 ml-0.5">*</span>}
       </label>
@@ -333,6 +317,9 @@ export function Combobox({
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B] pointer-events-none" />
         <input
           ref={inputRef}
+          id={inputId}
+          aria-invalid={!!error}
+          aria-required={required}
           type="text"
           value={inputValue}
           onChange={handleInputChange}
@@ -353,6 +340,7 @@ export function Combobox({
         {value && (
           <button
             type="button"
+            aria-label={`Clear ${label}`}
             onClick={handleClear}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white transition-colors"
           >
@@ -368,6 +356,7 @@ export function Combobox({
       {isOpen && (
         <div
           ref={listRef}
+          onMouseDown={(event) => event.preventDefault()}
           className="absolute z-50 w-full mt-1 bg-[#1E293B] border border-[#374151] rounded-b-lg shadow-lg max-h-[320px] overflow-y-auto"
         >
           {/* Grouped results */}

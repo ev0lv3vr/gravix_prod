@@ -44,6 +44,7 @@ interface SpecFormData {
 interface SpecFormProps {
   onSubmit: (data: SpecFormData) => void;
   isLoading?: boolean;
+  initialData?: SpecFormData;
 }
 
 // ─── Load Type Options (12) ────────────────────────────────────
@@ -148,8 +149,8 @@ const PRODUCT_SUGGESTIONS: SuggestionCategory[] = [
 ];
 
 // ─── Component ─────────────────────────────────────────────────
-export function SpecForm({ onSubmit, isLoading = false }: SpecFormProps) {
-  const [formData, setFormData] = useState<SpecFormData>({
+export function SpecForm({ onSubmit, initialData, isLoading = false }: SpecFormProps) {
+  const [formData, setFormData] = useState<SpecFormData>(initialData ?? {
     substrateA: '',
     substrateB: '',
     productConsidered: '',

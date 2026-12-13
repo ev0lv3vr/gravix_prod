@@ -106,7 +106,7 @@ async def create_analysis(
     if not can_use_analysis(user):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Monthly analysis limit reached. Upgrade your plan for unlimited analyses.",
+            detail="Monthly analysis limit reached. Check your plan or wait for the next reset.",
         )
 
     db = get_supabase()

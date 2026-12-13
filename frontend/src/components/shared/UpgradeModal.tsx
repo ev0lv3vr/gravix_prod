@@ -6,20 +6,22 @@ import { Button } from '@/components/ui/button';
 import { useUsageTracking } from '@/hooks/useUsageTracking';
 
 interface UpgradeModalProps {
+  kind?: 'analysis' | 'spec';
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onUpgrade: () => void;
 }
 
-export function UpgradeModal({ open, onOpenChange, onUpgrade }: UpgradeModalProps) {
-  const { used, limit } = useUsageTracking();
+export function UpgradeModal({ kind = 'analysis', open, onOpenChange, onUpgrade }: UpgradeModalProps) {
+  const { used, limit, isExhausted } = useUsageTracking(kind);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Monthly analysis limit reached</DialogTitle>
+          <DialogTitle>Monthly {kind === 'spec' ? 'specification' : 'analysis'} limit reached</DialogTitle>
           <DialogDescription>
-            You have used {used} of {limit} free analyses. Review subscription prices and features before upgrading.
+            {isExhausted && `You have used ${used} of ${limit} this month. `}
+            Wait for the next reset or compare plans. Your inputs are still here.
           </DialogDescription>
         </DialogHeader>
         <Button onClick={onUpgrade}>Compare plans</Button>

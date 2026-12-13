@@ -169,28 +169,32 @@ export function Header() {
           </div>
 
           {/* Right: Auth / User */}
-          <div className="hidden lg:flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-3">
             {!user ? (
               <>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="text-[#94A3B8] hover:text-white"
-                  onClick={() => setIsAuthModalOpen(true)}
+                  data-testid="nav-sign-in"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsAuthModalOpen(true);
+                  }}
                 >
                   Sign In
                 </Button>
                 <Button
                   variant="default"
                   size="sm"
-                  className="bg-accent-500 hover:bg-accent-600 text-white"
+                  className="hidden lg:inline-flex bg-accent-500 hover:bg-accent-600 text-white"
                   onClick={() => setIsAuthModalOpen(true)}
                 >
                   Get Started Free
                 </Button>
               </>
             ) : (
-              <>
+              <div className="hidden lg:flex items-center gap-3">
                 <NotificationBell />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -238,7 +242,7 @@ export function Header() {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-              </>
+              </div>
             )}
           </div>
 
@@ -363,17 +367,6 @@ export function Header() {
             <div className="mt-4 flex flex-col gap-3 border-t border-[#1F2937] pt-4">
               {!user ? (
                 <>
-                  <Button
-                    variant="ghost"
-                    size="lg"
-                    className="w-full text-[#94A3B8]"
-                    onClick={() => {
-                      setIsMobileMenuOpen(false);
-                      setIsAuthModalOpen(true);
-                    }}
-                  >
-                    Sign In
-                  </Button>
                   <Button
                     variant="default"
                     size="lg"

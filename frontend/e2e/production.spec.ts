@@ -48,8 +48,12 @@ for (const width of [390, 1440]) {
       }));
       await page.goto('/pricing');
       await expect(page.getByText('Price unavailable')).toHaveCount(2);
-      await expect(page.getByRole('button', { name: 'Choose Pro' })).toBeDisabled();
       await expect(page.getByRole('link', { name: 'Use free tools' })).toHaveAttribute('href', '/calculators');
+      await page.getByRole('button', { name: 'Upgrade to Pro' }).click();
+      const review = page.getByRole('dialog');
+      await expect(review.getByText(/Checkout is paused/)).toBeVisible();
+      await expect(review.getByRole('button', { name: 'Checkout unavailable' })).toBeDisabled();
+      await expect(review.getByRole('button', { name: 'Recheck price' })).toBeEnabled();
     });
   });
 }

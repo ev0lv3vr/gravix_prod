@@ -52,7 +52,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# CORS middleware
+# Request logging middleware (best-effort; never blocks requests)
+app.add_middleware(RequestLoggerMiddleware)
+
+# Rate limiting middleware (Sprint 10.2)
+app.add_middleware(RateLimitMiddleware)
+
+
+# CORS must wrap the limiter so preflights are free and browsers can read 429s.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
@@ -61,14 +68,8 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
-
-# Request logging middleware (best-effort; never blocks requests)
-app.add_middleware(RequestLoggerMiddleware)
-
-# Rate limiting middleware (Sprint 10.2)
-app.add_middleware(RateLimitMiddleware)
-
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):

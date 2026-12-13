@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Footer } from '@/components/layout/Footer';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { AuthModal } from '@/components/auth/AuthModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePlan } from '@/contexts/PlanContext';
@@ -17,21 +18,50 @@ const plans = [
 ] as const;
 
 export default function Pricing() {
-  const { session } = useAuth();
+  const { session, loading } = useAuth();
   const { plan, isLoading } = usePlan();
   const [quotes, setQuotes] = useState<Quotes | null>(null);
+  const [selected, setSelected] = useState<PaidPlan | null>(null);
   const [signIn, setSignIn] = useState(false);
   const [busy, setBusy] = useState<PaidPlan | null>(null);
   const [error, setError] = useState(false);
 
-  useEffect(() => {
+  const refreshQuotes = useCallback(() => {
+    setQuotes(null);
+    setError(false);
     fetchPlanPricing().then(setQuotes).catch(() => setQuotes({}));
   }, []);
 
+  useEffect(() => {
+    refreshQuotes();
+    try {
+      const pending = sessionStorage.getItem('gravix_review_plan');
+      sessionStorage.removeItem('gravix_review_plan');
+      if (pending === 'pro' || pending === 'quality') setSelected(pending);
+    } catch { /* The buyer can still choose a plan. */ }
+  }, [refreshQuotes]);
+
+  function review(key: PaidPlan) {
+    setSelected(key);
+    setError(false);
+    if (quotes && !quotes[key]) refreshQuotes();
+  }
+
+  function closeSignIn() {
+    setSignIn(false);
+    try { sessionStorage.removeItem('gravix_review_plan'); } catch { /* optional */ }
+  }
+
+  const offer = selected && quotes?.[selected];
+  const label = selected === 'quality' ? 'Quality' : 'Pro';
+  const checkingAccount = loading || (!!session && isLoading);
+  const subscribed = !!session && plan !== 'free';
+
   async function checkout(key: PaidPlan) {
     const quote = quotes?.[key];
-    if (!quote || busy) return;
+    if (!quote || busy || checkingAccount || subscribed) return;
     if (!session?.access_token) {
+      try { sessionStorage.setItem('gravix_review_plan', key); } catch { /* optional */ }
       setSignIn(true);
       return;
     }
@@ -43,7 +73,9 @@ export default function Pricing() {
         success_url: `${window.location.origin}/dashboard?checkout=success`,
         cancel_url: `${window.location.origin}/pricing?checkout=cancel`,
       });
-      if (!data.checkout_url) throw new Error('Checkout unavailable');
+      if (new URL(data.checkout_url).origin !== 'https://checkout.stripe.com') {
+        throw new Error('Invalid checkout destination');
+      }
       window.location.assign(data.checkout_url);
     } catch {
       setError(true);
@@ -71,19 +103,42 @@ export default function Pricing() {
                 <p className="grow leading-7 text-slate-300">{text}</p>
                 {key === 'free' ? <Link href="/calculators" className={action}>Use free tools</Link>
                   : key === 'enterprise' ? <Link href="/contact" className={action}>Contact us</Link>
-                  : session && plan !== 'free' ? <Link href="/settings" className={action}>Manage subscription</Link>
-                  : <button className={action} disabled={!quote || !!busy || (!!session && isLoading)} onClick={() => checkout(key)}>
-                      {busy === key ? 'Opening Stripe…' : `Choose ${label}`}
+                  : subscribed ? <Link href="/settings" className={action}>Manage subscription</Link>
+                  : <button className={action} data-testid={`upgrade-${key}`} onClick={() => review(key)}>
+                      Upgrade to {label}
                     </button>}
               </article>
             );
           })}
         </div>
-        {error && <p role="alert" className="mt-5 text-amber-200">Checkout could not start. Refresh pricing and try again.</p>}
         {quotes && (!quotes.pro || !quotes.quality) && <p className="mt-5 text-slate-300">We could not confirm every price. <Link href="/contact" className="text-blue-300 underline">Contact us</Link> for current terms.</p>}
         <p className="mt-6 text-sm text-slate-400">Prices in USD. Manage billing through account settings. Technical recommendations require validation on your parts.</p>
       </main>
-      <AuthModal open={signIn} onOpenChange={setSignIn} />
+      <Dialog open={!!selected && !signIn} onOpenChange={open => { if (!open && !busy) setSelected(null); }}>
+        <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-xl bg-brand-800">
+          <DialogTitle>Upgrade to {label}</DialogTitle>
+          <DialogDescription>
+            {subscribed ? 'Your account already has a subscription.'
+              : offer ? `$${offer.monthly.toFixed(2)} USD per month. Your subscription renews monthly. Review the final total in Stripe before paying.`
+              : quotes ? 'We could not verify the Stripe price for this plan. Checkout is paused. You have not been charged.'
+              : 'Confirming the monthly price with Stripe…'}
+          </DialogDescription>
+          {subscribed ? <Link href="/settings" className={action}>Manage subscription</Link> : <>
+            {error && <p role="alert" className="text-amber-200">Checkout could not start. Recheck the price and try again.</p>}
+            <button className={action} disabled={!offer || !!busy || checkingAccount || error}
+              onClick={() => selected && checkout(selected)}>
+              {busy ? 'Opening Stripe…' : !offer ? 'Checkout unavailable' : session ? 'Continue to Stripe' : 'Sign in to continue'}
+            </button>
+            {quotes && (!offer || error) && (
+              <div className="flex flex-wrap justify-between gap-4 text-blue-300">
+                <button onClick={refreshQuotes}>Recheck price</button>
+                <Link href="/contact">Request current pricing →</Link>
+              </div>
+            )}
+          </>}
+        </DialogContent>
+      </Dialog>
+      <AuthModal open={signIn} onOpenChange={closeSignIn} />
       <Footer />
     </>
   );

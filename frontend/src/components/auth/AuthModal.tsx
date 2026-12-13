@@ -14,13 +14,11 @@ import { Separator } from '@/components/ui/separator';
 import { Mail, Eye, EyeOff, Check, X as XIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 
-type AuthView = 'sign-in' | 'sign-up' | 'forgot-password' | 'check-email' | 'reset-sent';
+type AuthView = 'sign-in' | 'sign-up' | 'forgot-password' | 'check-email' | 'magic-sent' | 'reset-sent';
 
 interface AuthModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called after successful authentication (e.g. to auto-submit a saved form). */
-  onSuccess?: () => void;
   /** When true, shows microcopy that analysis data has been saved. Set when modal is triggered from a form submit. */
   fromFormSubmit?: boolean;
 }
@@ -67,8 +65,9 @@ function StrengthRule({ met, label }: { met: boolean; label: string }) {
   );
 }
 
-export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = false }: AuthModalProps) {
+export function AuthModal({ open, onOpenChange, fromFormSubmit = false }: AuthModalProps) {
   const [view, setView] = useState<AuthView>('sign-in');
+  const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -82,14 +81,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
   const [resendCountdown, setResendCountdown] = useState(0);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { user, signIn, signUp, signInWithGoogle, resetPassword } = useAuth();
-
-  // When user becomes authenticated while modal is open, trigger onSuccess callback
-  useEffect(() => {
-    if (user && open && onSuccess) {
-      onSuccess();
-    }
-  }, [user, open, onSuccess]);
+  const { user, signIn, signUp, sendMagicLink, signInWithGoogle, resetPassword } = useAuth();
 
   const resetForm = () => {
     setEmail('');
@@ -107,6 +99,18 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
     if (countdownRef.current) clearInterval(countdownRef.current);
     onOpenChange(false);
   };
+
+  // Analysis submissions wait for both the new session and its plan in
+  // useAnalysisAuth. Only an explicit dismissal should cancel that request.
+  useEffect(() => {
+    if (!open) {
+      resetForm();
+      setView('sign-in');
+      setSubmittedEmail('');
+    } else if (user && !fromFormSubmit) {
+      onOpenChange(false);
+    }
+  }, [user, open, fromFormSubmit, onOpenChange]);
 
   const switchView = (newView: AuthView) => {
     resetForm();
@@ -147,8 +151,24 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
     if (authError) {
       setError(authError.message || 'Invalid email or password');
       setIsLoading(false);
-    } else {
-      onOpenChange(false);
+    }
+  };
+
+  const handleMagicLink = async () => {
+    if (!emailRef.current?.reportValidity()) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await sendMagicLink(email.trim());
+      if (response.error) setError(response.error.message);
+      else {
+        setSubmittedEmail(email);
+        setView('magic-sent');
+      }
+    } catch {
+      setError('Could not send the link. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -237,6 +257,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
   const PasswordToggle = () => (
     <button
       type="button"
+      aria-label={showPassword ? 'Hide password' : 'Show password'}
       tabIndex={-1}
       onClick={() => setShowPassword(!showPassword)}
       className="absolute right-3 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text-secondary"
@@ -266,7 +287,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
 
   const ErrorMessage = () =>
     error ? (
-      <div className="text-sm text-danger bg-danger/10 border border-danger/20 rounded p-3">
+      <div role="alert" className="text-sm text-danger bg-danger/10 border border-danger/20 rounded p-3">
         {error}
       </div>
     ) : null;
@@ -282,7 +303,8 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent data-testid="auth-modal" className="sm:max-w-[440px] bg-brand-800 border-brand-700 rounded-2xl p-10">
+      <DialogContent data-testid="auth-modal" closeTestId="auth-modal-close"
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] overflow-y-auto overscroll-contain bg-brand-800 border-brand-700 rounded-2xl p-6 sm:p-10">
         {/* Sign In */}
         {view === 'sign-in' && (
           <>
@@ -299,6 +321,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                   <Label htmlFor="email" className="text-text-secondary">Email</Label>
                   <Input
                     id="email"
+                    ref={emailRef}
                     type="email"
                     placeholder="engineer@company.com"
                     value={email}
@@ -349,6 +372,9 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                 </Button>
               </form>
 
+              <button type="button" className="w-full text-sm text-blue-300 hover:underline" disabled={isLoading} onClick={handleMagicLink}>
+                Send magic link
+              </button>
               <OrDivider />
               <GoogleButton />
 
@@ -365,7 +391,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
 
               {fromFormSubmit && (
                 <p className="text-xs text-text-tertiary text-center italic mt-2">
-                  Your analysis data is saved. Sign in to see your results instantly.
+                  Your inputs are saved. Sign in to run the analysis or close to keep editing.
                 </p>
               )}
             </div>
@@ -460,7 +486,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
 
               {fromFormSubmit && (
                 <p className="text-xs text-text-tertiary text-center italic mt-2">
-                  Your analysis data is saved. Sign in to see your results instantly.
+                  Your inputs are saved. Sign in to run the analysis or close to keep editing.
                 </p>
               )}
             </div>
@@ -564,18 +590,16 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
         )}
 
         {/* Check Email (after sign up) */}
-        {view === 'check-email' && (
+        {(view === 'check-email' || view === 'magic-sent') && (
           <div className="text-center py-8">
             <div className="flex justify-center mb-4">
               <div className="w-16 h-16 rounded-full bg-accent-500/10 flex items-center justify-center">
                 <Mail className="w-8 h-8 text-accent-500" />
               </div>
             </div>
-            <DialogTitle className="mb-2 text-white text-xl">Verify your email</DialogTitle>
+            <DialogTitle className="mb-2 text-white text-xl">{view === 'magic-sent' ? 'Check your inbox' : 'Verify your email'}</DialogTitle>
             <DialogDescription className="text-text-secondary">
-              Check your email to verify your account.
-              <br />
-              We sent a confirmation link to <strong className="text-white">{submittedEmail}</strong>.
+              {view === 'magic-sent' ? 'We sent a sign-in link to ' : 'Check your email to verify your account. We sent a confirmation link to '} <strong className="text-white">{submittedEmail}</strong>.
             </DialogDescription>
             <div className="flex gap-3 justify-center mt-6">
               <Button
@@ -590,7 +614,6 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                 variant="ghost"
                 size="sm"
                 onClick={handleClose}
-                data-testid="auth-modal-close"
                 className="text-text-secondary hover:text-white"
               >
                 Close

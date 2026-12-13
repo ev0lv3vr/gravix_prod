@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useUsageTracking } from '@/hooks/useUsageTracking';
 import { useAuth } from '@/contexts/AuthContext';
 import { usePlan } from '@/contexts/PlanContext';
 
@@ -8,13 +9,15 @@ import { usePlan } from '@/contexts/PlanContext';
  * Usage counter shown above the analysis form for free-tier users.
  * Reads real usage from PlanContext (backend-backed via /users/me/usage).
  *
- * "3 of 5 free analyses remaining this month [Pro →]"
+ * "3 of 5 free {kind === 'spec' ? 'specifications' : 'analyses'} remaining this month [Pro →]"
  *
  * Hidden for paid plans (pro/quality/enterprise) — they have unlimited analyses.
  */
-export function UsageCounter() {
+export function UsageCounter({ kind = 'analysis' }: { kind?: 'analysis' | 'spec' }) {
   const { user } = useAuth();
   const { plan, usage, isAdmin } = usePlan();
+
+  const { remaining, limit, isExhausted } = useUsageTracking(kind);
 
   // Only show for logged-in free-tier users
   if (!user) return null;
@@ -23,11 +26,6 @@ export function UsageCounter() {
 
   // Still loading usage from backend
   if (!usage) return null;
-
-  const used = usage.analyses_used ?? 0;
-  const limit = usage.analyses_limit ?? 5;
-  const remaining = Math.max(0, limit - used);
-  const isExhausted = used >= limit;
 
   if (isExhausted) {
     return (
@@ -51,7 +49,7 @@ export function UsageCounter() {
         <span className="font-mono font-semibold text-white">{remaining}</span>
         {' '}of{' '}
         <span className="font-mono font-semibold text-white">{limit}</span>
-        {' '}free analyses remaining this month
+        {' '}free {kind === 'spec' ? 'specifications' : 'analyses'} remaining this month
       </span>
       <Link
         href="/pricing"

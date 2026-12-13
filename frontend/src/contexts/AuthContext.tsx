@@ -11,6 +11,7 @@ interface AuthContextType {
   loading: boolean;
   signUp: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
+  sendMagicLink: (email: string) => Promise<{ error: AuthError | null }>;
   signInWithGoogle: () => Promise<{ error: AuthError | null }>;
   resetPassword: (email: string) => Promise<{ error: AuthError | null }>;
   signOut: () => Promise<void>;
@@ -35,6 +36,15 @@ function clearFastPathAuthTokens() {
   } catch {
     /* ignore */
   }
+}
+
+function callbackUrl() {
+  const { origin, pathname } = window.location;
+  const url = new URL('/auth/callback', origin);
+  if (['/tool', '/failure', '/pricing'].includes(pathname)) {
+    url.searchParams.set('next', pathname);
+  }
+  return url.toString();
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -166,11 +176,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const test = await maybeHoldoutTestAuth(email);
     if (test) return test;
 
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: callbackUrl(),
       },
     });
     return { error };
@@ -180,6 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const test = await maybeHoldoutTestAuth(email);
     if (test) return test;
 
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
@@ -187,17 +199,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error };
   };
 
+  const sendMagicLink = async (email: string) => {
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: callbackUrl() },
+    });
+    return { error };
+  };
+
   const signInWithGoogle = async () => {
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: callbackUrl(),
       },
     });
     return { error };
   };
 
   const resetPassword = async (email: string) => {
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       // After verifying the recovery token, route user to the password reset UI.
       redirectTo: `${window.location.origin}/auth/callback?next=/auth/reset`,
@@ -220,7 +243,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, session, loading, signUp, signIn, signInWithGoogle, resetPassword, signOut }}
+      value={{ user, session, loading, signUp, signIn, sendMagicLink, signInWithGoogle, resetPassword, signOut }}
     >
       {children}
     </AuthContext.Provider>

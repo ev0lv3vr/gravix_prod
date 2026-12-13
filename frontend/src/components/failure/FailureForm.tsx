@@ -36,6 +36,7 @@ export type FailureFormData = FailureAnalysisFormData;
 interface FailureFormProps {
   onSubmit: (data: FailureAnalysisFormData) => void;
   isLoading?: boolean;
+  initialData?: FailureFormData;
 }
 
 const TIME_OPTIONS = [
@@ -88,12 +89,12 @@ const ADHESIVE_TYPE_SUGGESTIONS: SuggestionCategory[] = [
   },
 ];
 
-export function FailureForm({ onSubmit, isLoading = false }: FailureFormProps) {
+export function FailureForm({ onSubmit, initialData, isLoading = false }: FailureFormProps) {
   const { user } = useAuth();
   const { isExhausted } = useUsageTracking();
   const { allowed: canUploadPhotos } = usePlanGate('analysis.photos');
 
-  const [formData, setFormData] = useState<FailureAnalysisFormData>({
+  const [formData, setFormData] = useState<FailureAnalysisFormData>(initialData ?? {
     failureDescription: '',
     adhesiveUsed: '',
     substrateA: '',
@@ -116,6 +117,8 @@ export function FailureForm({ onSubmit, isLoading = false }: FailureFormProps) {
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [localPhotos, setLocalPhotos] = useState<File[]>([]);
 
   // Product autocomplete for the merged combobox
@@ -156,6 +159,7 @@ export function FailureForm({ onSubmit, isLoading = false }: FailureFormProps) {
 
   // Photo upload — files are held locally, uploaded on submit
   const handlePhotosChange = useCallback((files: File[]) => {
+    setUploadError('');
     setLocalPhotos(files);
   }, []);
 
@@ -180,23 +184,26 @@ export function FailureForm({ onSubmit, isLoading = false }: FailureFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    if (uploading || isLoading || !validate()) return;
+    setUploadError('');
 
     // Upload photos if any
     let photoUrls = formData.defectPhotos || [];
     if (localPhotos.length > 0) {
+      if (!user || !canUploadPhotos) {
+        setUploadError('Sign in with a Pro account to attach photos, or remove them to continue.');
+        return;
+      }
+      setUploading(true);
       const results = await Promise.allSettled(localPhotos.map((f) => uploadDefectPhoto(f)));
+      setUploading(false);
       const succeeded = results.filter((r): r is PromiseFulfilledResult<{ url: string; filename: string }> => r.status === 'fulfilled');
       const failedCount = results.length - succeeded.length;
       photoUrls = succeeded.map((r) => r.value.url);
 
-      if (failedCount > 0 && succeeded.length === 0) {
-        alert(`All ${failedCount} photo upload(s) failed. Please try again or submit without photos.`);
-        return;
-      }
       if (failedCount > 0) {
-        const proceed = confirm(`${failedCount} of ${results.length} photo(s) failed to upload. Continue with ${succeeded.length} photo(s)?`);
-        if (!proceed) return;
+        setUploadError(`${failedCount} of ${results.length} photos could not be uploaded. Please retry or remove the photos. No analysis was submitted.`);
+        return;
       }
     }
 
@@ -290,12 +297,13 @@ export function FailureForm({ onSubmit, isLoading = false }: FailureFormProps) {
           <Label className="text-[13px] font-medium text-[#94A3B8] mb-1.5 block">
             Defect Photos <span className="text-[#64748B] text-xs">(optional)</span>
           </Label>
-          {canUploadPhotos ? (
+          {canUploadPhotos || localPhotos.length > 0 ? (
             <PhotoUpload
               photos={localPhotos}
               onChange={handlePhotosChange}
               maxFiles={5}
-              maxSizeMB={10}
+              maxSizeMB={5}
+              helperText="Up to 5 photos, 5 MB each. JPG, PNG, WebP or GIF."
             />
           ) : (
             <div className="bg-brand-800/50 border border-accent-500/20 rounded-lg p-4 text-center">
@@ -503,11 +511,12 @@ export function FailureForm({ onSubmit, isLoading = false }: FailureFormProps) {
                 ? 'bg-[#374151] text-[#64748B] cursor-not-allowed'
                 : 'bg-accent-500 hover:bg-accent-600 text-white'
             )}
-            disabled={isLoading || !!isAtLimit}
+            disabled={isLoading || uploading || !!isAtLimit}
           >
-            {submitLabel}
+            {uploading ? 'Uploading photos…' : submitLabel}
           </Button>
 
+          {uploadError && <p role="alert" className="mt-2 text-amber-200">{uploadError}</p>}
           {isAtLimit && (
             <p className="mt-2 text-sm text-[#94A3B8] text-center">
               Upgrade to Pro for unlimited analyses.{' '}
