@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
 import { test, expect, type Page } from '@playwright/test';
 
 // Drive the same Supabase client as a browser sign-in. All provider requests
@@ -6,7 +9,7 @@ async function services(page: Page, plan: 'free' | 'pro' = 'free') {
   const calls = {
     specs: [] as Record<string, unknown>[], failures: [] as Record<string, unknown>[],
     feedback: [] as Record<string, unknown>[], checkout: [] as Record<string, unknown>[],
-    uploads: 0, pdf: 0, magicLink: '', quota: false, throttle: false, quoted: true,
+    uploads: 0, pdf: 0, magicLink: '', challenge: '', quota: false, throttle: false, quoted: true,
   };
   const user = { id: 'fixture', role: 'authenticated', aud: 'authenticated',
     email: 'engineer@example.invalid', app_metadata: {}, user_metadata: {}, plan };
@@ -26,6 +29,7 @@ async function services(page: Page, plan: 'free' | 'pro' = 'free') {
       user, access_token: token, refresh_token: 'fixture-refresh', token_type: 'bearer', expires_in: 3600,
     } });
     if (path === '/auth/v1/otp') {
+      calls.challenge = request.postDataJSON().code_challenge;
       calls.magicLink = url.searchParams.get('redirect_to') || '';
       return route.fulfill({ headers, json: {} });
     }
@@ -175,15 +179,66 @@ test('an exhausted specification quota is independent of failure analysis usage'
   expect(calls.specs).toHaveLength(0);
 });
 
-test('magic link returns to the active tool and requires no password', async ({ page }) => {
-  const calls = await services(page);
-  await page.goto('/failure');
-  await fill(page, 'failure');
-  await page.getByTestId('auth-email').fill('engineer@example.invalid');
-  await page.getByRole('button', { name: /Send magic link/ }).click();
-  await expect(page.getByText('Check your inbox')).toBeVisible();
-  expect(new URL(calls.magicLink).searchParams.get('next')).toBe('/failure');
-  expect(calls.failures).toHaveLength(0);
+// The Next callback exchanges a code on the server, outside Playwright's
+// browser routes. Run a loopback-only provider for this part of the flow.
+test.describe('magic link', () => {
+  test.describe.configure({ mode: 'serial', timeout: 60_000 });
+
+  for (const separateTab of [false, true]) {
+    test('resumes once in the original tab when opened in ' + (separateTab ? 'a new tab' : 'the same tab'), async ({ page }) => {
+      const calls = await services(page);
+      await page.goto('/failure');
+      await fill(page, 'failure');
+      await page.getByTestId('auth-email').fill('engineer@example.invalid');
+      await page.getByRole('button', { name: /Send magic link/ }).click();
+      await expect(page.getByText('Check your inbox')).toBeVisible();
+      const callback = new URL(calls.magicLink);
+      expect(callback.origin).toBe(new URL(page.url()).origin);
+      expect(callback.searchParams.get('next')).toBe('/failure');
+      expect(calls.failures).toHaveLength(0);
+      expect(calls.challenge).toBeTruthy();
+      callback.searchParams.set('code', 'single-use-code');
+
+      const user = { id: 'fixture', email: 'engineer@example.invalid', aud: 'authenticated',
+        role: 'authenticated', app_metadata: {}, user_metadata: {} };
+      let exchanges = 0;
+      const provider = createServer(async (req, res) => {
+        res.setHeader('Content-Type', 'application/json');
+        if (req.url === '/auth/v1/user') return res.end(JSON.stringify(user));
+        if (req.url === '/auth/v1/token?grant_type=pkce' && req.method === 'POST' && !exchanges) {
+          let body = '';
+          for await (const chunk of req) body += chunk;
+          const { auth_code, code_verifier } = JSON.parse(body);
+          const challenge = createHash('sha256').update(code_verifier || '').digest('base64url');
+          if (auth_code === 'single-use-code' && challenge === calls.challenge) {
+            exchanges++;
+            return res.end(JSON.stringify({ user, access_token: 'fixture-access-token',
+              token_type: 'bearer', expires_in: 3600, refresh_token: 'fixture-refresh' }));
+          }
+        }
+        res.writeHead(400).end('{}');
+      });
+      provider.listen(3200, '127.0.0.1');
+      await once(provider, 'listening');
+      try {
+        const target = separateTab ? await page.context().newPage() : page;
+        const other = separateTab ? await services(target) : undefined;
+        await target.goto(callback.href);
+        await expect(target).toHaveURL(/\/failure$/);
+        expect(exchanges).toBe(1);
+        await page.bringToFront();
+        await expect.poll(() => calls.failures.length).toBe(1);
+        expect(calls.failures).toMatchObject([{ substrate_a: 'Steel', substrate_b: 'ABS' }]);
+        await expect(page.getByTestId('auth-modal')).toBeHidden();
+        await page.reload({ waitUntil: 'networkidle' });
+        expect(calls.failures).toHaveLength(1);
+        expect(other?.failures ?? []).toHaveLength(0);
+      } finally {
+        provider.close();
+        provider.closeAllConnections();
+      }
+    });
+  }
 });
 
 test('upgrade requires a verified Stripe price, a session and a final confirmation', async ({ page }) => {

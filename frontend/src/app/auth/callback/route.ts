@@ -5,6 +5,9 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '@/lib/env';
 
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url);
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    return NextResponse.redirect(new URL('/auth/error', origin));
+  }
   const code = searchParams.get('code');
   const token_hash = searchParams.get('token_hash');
   const type = searchParams.get('type');

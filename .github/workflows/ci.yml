@@ -68,9 +68,10 @@ jobs:
       - name: Build
         run: pnpm run build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:3200
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
-          NEXT_PUBLIC_APP_URL: https://gravix.com
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_PUBLIC_API_URL: http://localhost:3400
 
   # ─── Backend ───────────────────────────────────────────
   backend-tests:
@@ -145,18 +146,20 @@ jobs:
       - name: Build frontend
         run: cd frontend && pnpm run build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:3200
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           NEXT_PUBLIC_API_URL: http://localhost:3400
+          NEXT_PUBLIC_TEST_MODE: "true"
 
       - name: Run E2E tests
         run: cd frontend && pnpm exec playwright test
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:3200
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
           NEXT_PUBLIC_APP_URL: http://localhost:3000
           NEXT_PUBLIC_API_URL: http://localhost:3400
+          NEXT_PUBLIC_TEST_MODE: "true"
 
       - name: Upload test report
         if: failure()

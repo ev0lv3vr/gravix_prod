@@ -1,5 +1,8 @@
+import { deploymentEnv } from './deployment-env.mjs'
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: deploymentEnv(process.env),
   reactStrictMode: true,
   images: {
     remotePatterns: [

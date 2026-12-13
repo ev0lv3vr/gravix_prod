@@ -1,5 +1,6 @@
 'use client';
 
+import { PREVIEW_OFFLINE } from '@/lib/env';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Dialog,
@@ -301,6 +302,22 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
       </div>
     </div>
   );
+
+  if (PREVIEW_OFFLINE) {
+    return (
+      <Dialog open={open} onOpenChange={handleClose}>
+        <DialogContent data-testid="auth-modal" closeTestId="auth-modal-close"
+          className="w-[calc(100%-2rem)] max-w-[440px] rounded-2xl border-brand-700 bg-brand-800 p-6">
+          <DialogTitle className="pr-6 text-xl text-white">Sign-in is paused on this preview</DialogTitle>
+          <DialogDescription className="text-sm text-text-secondary">
+            This preview has no test account service connected. You can still explore the public tools.
+            {fromFormSubmit && ' Your entries will stay in the form when you close this message.'}
+          </DialogDescription>
+          <Button onClick={handleClose}>{fromFormSubmit ? 'Return to form' : 'Continue browsing'}</Button>
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>

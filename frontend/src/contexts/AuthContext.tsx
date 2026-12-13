@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // E2E test bypass: if a test session is injected via addInitScript,
     // use it directly instead of going through Supabase auth.
-    if (typeof window !== 'undefined' && (window as any).__GRAVIX_TEST_SESSION__) {
+    if (TEST_MODE && typeof window !== 'undefined' && (window as any).__GRAVIX_TEST_SESSION__) {
       const testSession = (window as any).__GRAVIX_TEST_SESSION__ as Session;
       setSession(testSession);
       setUser(testSession.user);
@@ -107,12 +107,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const maybeHoldoutTestAuth = async (email: string): Promise<{ error: AuthError | null } | null> => {
-    const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    const isPreviewHost = host.includes('.vercel.app');
-    const testMode = TEST_MODE || isPreviewHost;
     const normalized = email.trim().toLowerCase();
     const isAllowed = normalized.startsWith('test-') && normalized.endsWith('@gravix.com');
-    if (!testMode || !isAllowed) return null;
+    if (!TEST_MODE || !isAllowed) return null;
 
     try {
       const res = await fetch(`${API_URL}/api/auth/test/session`, {
