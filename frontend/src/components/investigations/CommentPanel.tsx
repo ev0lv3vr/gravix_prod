@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import {
   investigationsApi,
   type InvestigationComment,
   type TeamMember,
 } from '@/lib/investigations';
+import { InvestigationTeam } from './InvestigationTeam';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
@@ -41,7 +42,7 @@ export function CommentPanel({
   const [submitting, setSubmitting] = useState(false);
 
   // @mentions
-  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const teamMembers = useContext(InvestigationTeam);
   const [showMentions, setShowMentions] = useState(false);
   const [mentionFilter, setMentionFilter] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -60,10 +61,6 @@ export function CommentPanel({
   useEffect(() => {
     fetchComments();
   }, [fetchComments]);
-
-  useEffect(() => {
-    investigationsApi.listTeam(investigationId).then(setTeamMembers).catch(() => {});
-  }, [investigationId]);
 
   const handleCommentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;

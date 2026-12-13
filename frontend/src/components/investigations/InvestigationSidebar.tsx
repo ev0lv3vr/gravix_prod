@@ -3,7 +3,7 @@
 import type { Investigation, InvestigationAction, InvestigationSignature, InvestigationAttachment } from '@/lib/investigations';
 import { StatusBadge } from './StatusBadge';
 import { formatStatus, STATUS_ORDER, daysOpen, formatDate } from './InvestigationHelpers';
-import { getTeamMemberName } from '@/lib/mock-investigations';
+import { useMemberName } from './InvestigationTeam';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -52,6 +52,7 @@ export function InvestigationSidebar({
   sharing,
 }: InvestigationSidebarProps) {
 
+  const getTeamMemberName = useMemberName();
   const openActions = actions.filter((a) => a.status === 'open' || a.status === 'in_progress').length;
   const overdueActions = actions.filter(
     (a) => a.status !== 'complete' && a.due_date && new Date(a.due_date).getTime() < Date.now()
@@ -103,7 +104,7 @@ export function InvestigationSidebar({
           </p>
           <div className="space-y-2">
             {teamMembers.map(({ userId, role }) => (
-              <div key={userId} className="flex items-center gap-2">
+              <div key={role} className="flex items-center gap-2">
                 <div className="w-6 h-6 rounded-full bg-accent-500/20 flex items-center justify-center text-[10px] text-accent-500 font-semibold flex-shrink-0">
                   {getTeamMemberName(userId).charAt(0)}
                 </div>

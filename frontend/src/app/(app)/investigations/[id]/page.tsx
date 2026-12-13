@@ -12,15 +12,10 @@ import {
   type InvestigationSignature,
   type AuditLogEntry,
   type InvestigationAttachment,
-} from '@/lib/investigations';
-import {
-  MOCK_INVESTIGATION_DETAIL,
-  MOCK_ACTIONS,
-  MOCK_SIGNATURES,
-  MOCK_AUDIT_LOG,
-  MOCK_ATTACHMENTS,
+  type TeamMember,
   isValidTransition,
-} from '@/lib/mock-investigations';
+} from '@/lib/investigations';
+import { InvestigationTeam } from '@/components/investigations/InvestigationTeam';
 import { SeverityBadge, StatusBadge } from '@/components/investigations/StatusBadge';
 import { InvestigationSidebar } from '@/components/investigations/InvestigationSidebar';
 import { HorizontalStepper } from '@/components/investigations/HorizontalStepper';
@@ -47,9 +42,15 @@ import {
 
 export default function InvestigationDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const investigationId = params.id as string;
+  if (authLoading || !user) return null;
+  return <InvestigationDetail key={user.id + ':' + investigationId} investigationId={investigationId} userId={user.id} />;
+}
+
+function InvestigationDetail({ investigationId, userId }: { investigationId: string; userId: string }) {
+  const router = useRouter();
+  const [team, setTeam] = useState<TeamMember[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Data state
@@ -79,37 +80,34 @@ export default function InvestigationDetailPage() {
     setLoading(true);
     setError(null);
     try {
-      const [inv, acts, sigs, audit, atts] = await Promise.all([
-        investigationsApi.get(investigationId).catch(() => null),
-        investigationsApi.listActions(investigationId).catch(() => [] as InvestigationAction[]),
-        investigationsApi.listSignatures(investigationId).catch(() => [] as InvestigationSignature[]),
-        investigationsApi.getAuditLog(investigationId).catch(() => [] as AuditLogEntry[]),
-        investigationsApi.listAttachments(investigationId).catch(() => [] as InvestigationAttachment[]),
+      const [inv, acts, sigs, audit, atts, members] = await Promise.all([
+        investigationsApi.get(investigationId),
+        investigationsApi.listActions(investigationId),
+        investigationsApi.listSignatures(investigationId),
+        investigationsApi.getAuditLog(investigationId),
+        investigationsApi.listAttachments(investigationId),
+        investigationsApi.listTeam(investigationId),
       ]);
-
-      // Use real data or fall back to mock
-      setInvestigation(inv || MOCK_INVESTIGATION_DETAIL);
-      setActions(acts.length > 0 ? acts : MOCK_ACTIONS);
-      setSignatures(sigs.length > 0 ? sigs : MOCK_SIGNATURES);
-      setAuditLog(audit.length > 0 ? audit : MOCK_AUDIT_LOG);
-      setAttachments(atts.length > 0 ? atts : MOCK_ATTACHMENTS);
-    } catch (err) {
-      // Fallback to mock data
-      setInvestigation(MOCK_INVESTIGATION_DETAIL);
-      setActions(MOCK_ACTIONS);
-      setSignatures(MOCK_SIGNATURES);
-      setAuditLog(MOCK_AUDIT_LOG);
-      setAttachments(MOCK_ATTACHMENTS);
+      if (inv?.id !== investigationId || ![acts, sigs, audit, atts, members].every(Array.isArray)) {
+        throw new Error('Incomplete investigation response');
+      }
+      setInvestigation(inv);
+      setActions(acts);
+      setSignatures(sigs);
+      setAuditLog(audit);
+      setAttachments(atts);
+      setTeam(members);
+    } catch {
+      setInvestigation(null);
+      setError('Unable to load the investigation and its records. Check your access or try again.');
     } finally {
       setLoading(false);
     }
   }, [investigationId]);
 
   useEffect(() => {
-    if (!authLoading && user && investigationId) {
-      fetchAll();
-    }
-  }, [authLoading, user, investigationId, fetchAll]);
+    void fetchAll();
+  }, [fetchAll]);
 
   // Handlers
   const handleAnalyze = async () => {
@@ -215,14 +213,12 @@ export default function InvestigationDetailPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  if (authLoading || !user) return null;
-
   if (loading) {
     return (
       <div className="container mx-auto px-6 py-10">
         <div className="animate-pulse space-y-6">
           <div className="h-6 w-48 bg-[#1F2937] rounded" />
-          <div className="h-8 w-96 bg-[#1F2937] rounded" />
+          <div className="h-8 w-full max-w-96 bg-[#1F2937] rounded" />
           <div className="h-96 bg-[#1F2937] rounded-lg" />
         </div>
       </div>
@@ -233,7 +229,8 @@ export default function InvestigationDetailPage() {
     return (
       <div className="container mx-auto px-6 py-10">
         <div className="bg-danger/10 border border-danger/20 rounded-lg p-6 text-center">
-          <p className="text-danger mb-4">{error}</p>
+          <p role="alert" className="text-danger mb-4">{error}</p>
+          <Button onClick={() => void fetchAll()}>Try again</Button>
           <Button variant="ghost" onClick={() => router.push('/investigations')}>
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Investigations
           </Button>
@@ -245,6 +242,7 @@ export default function InvestigationDetailPage() {
   if (!investigation) return null;
 
   return (
+    <InvestigationTeam.Provider value={team}>
     <div className="min-h-screen" data-testid="investigation-detail">
       {/* Hidden file input */}
       <input
@@ -373,10 +371,10 @@ export default function InvestigationDetailPage() {
               <div className="px-6 pb-6">
                 <CommentPanel
                   investigationId={investigationId}
-                  currentUserId={user.id}
+                  currentUserId={userId}
                   isLeadOrChampion={
-                    investigation.team_lead_user_id === user.id ||
-                    investigation.champion_user_id === user.id
+                    investigation.team_lead_user_id === userId ||
+                    investigation.champion_user_id === userId
                   }
                 />
               </div>
@@ -411,5 +409,6 @@ export default function InvestigationDetailPage() {
         onSubmit={handleActionSubmit}
       />
     </div>
+    </InvestigationTeam.Provider>
   );
 }

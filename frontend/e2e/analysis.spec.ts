@@ -523,3 +523,51 @@ test('sign-in and signup stay inside a narrow viewport with keyboard focus conta
   await page.getByTestId('auth-modal-close').click();
   await expect(page.getByTestId('spec-substrate-a')).toHaveValue('Steel');
 });
+
+test('an inaccessible investigation or unavailable audit cannot show a sample report', async ({ page }) => {
+  await services(page, 'team');
+  let mode: 'denied' | 'unavailable' | 'empty' | 'recorded' = 'denied';
+  const fields = { id: 'qa-private', title: 'Fixture review', status: 'open', severity: 'minor',
+    team_lead_user_id: 'qa-lead', investigation_number: 'QA-123',
+    created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' };
+  await page.route(/\/v1\/investigations\/qa-private(?:\/|$)/, async route => {
+    const req = route.request();
+    if (req.method() !== 'GET') return route.fallback();
+    const endpoint = new URL(req.url()).pathname.split('/').pop();
+    const headers = { 'Access-Control-Allow-Origin': '*' };
+    if (mode === 'denied' || (mode === 'unavailable' && endpoint === 'audit')) {
+      return route.fulfill({ headers, status: mode === 'denied' ? 403 : 503, json: {} });
+    }
+    const data: Record<string, unknown> = {
+      'qa-private': fields, team: [{ user_id: 'qa-lead', display_name: 'Fixture Lead' }],
+      signatures: mode === 'recorded' ? [{ discipline: 'D1', id: 'recorded' }] : [],
+      audit: mode === 'recorded' ? [{ id: 'entry', event_type: 'report_generated',
+        event_detail: 'Fixture report generated', created_at: fields.created_at }] : [],
+    };
+    return route.fulfill({ headers, json: data[endpoint!] || [] });
+  });
+  await page.setViewportSize({ width: 1280, height: 850 });
+  await page.goto('/investigations/qa-private');
+  await signIn(page);
+  const error = page.getByText(/Unable to load the investigation/);
+  await expect(error).toBeVisible();
+  await expect(page.getByTestId('investigation-download-pdf')).toHaveCount(0);
+  mode = 'unavailable';
+  const failedAudit = page.waitForResponse(r => r.url().endsWith('/audit') && r.status() === 503);
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await failedAudit;
+  await expect(error).toBeVisible();
+  await expect(page.getByTestId('investigation-detail')).toHaveCount(0);
+  mode = 'empty';
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByTestId('investigation-download-pdf')).toBeVisible();
+  await expect(page.getByText('Fixture Lead').first()).toBeVisible();
+  await expect(page.getByText('D1 signed off')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Audit Log' }).click();
+  await expect(page.getByText('No activity recorded yet.')).toBeVisible();
+  mode = 'recorded';
+  await page.reload();
+  await expect(page.getByText('D1 signed off')).toBeVisible();
+  await page.getByRole('button', { name: 'Audit Log' }).click();
+  await expect(page.getByText('Fixture report generated')).toBeVisible();
+});

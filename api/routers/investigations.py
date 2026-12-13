@@ -14,6 +14,8 @@ from schemas.investigations import (
     InvestigationUpdate,
     InvestigationResponse,
     InvestigationListItem,
+    InvestigationActivity,
+    InvestigationParticipant,
     TeamMemberAdd,
     TeamMemberResponse,
     ActionCreate,
@@ -388,6 +390,56 @@ async def update_investigation(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Database error: {str(e)[:200]}",
         )
+
+
+@router.get("/{investigation_id}/team", response_model=list[InvestigationParticipant])
+async def get_investigation_team(
+    investigation_id: str,
+    user: dict = Depends(get_current_user),
+    _gate: None = Depends(plan_gate("investigations.view")),
+):
+    """List participants, including assigned roles outside the membership table."""
+    db = get_supabase()
+    investigation = _check_team_access(db, investigation_id, user["id"])
+    members = (db.table("investigation_members").select("user_id,role")
+               .eq("investigation_id", investigation_id).execute().data)
+    roles = {row["user_id"]: row["role"] for row in members}
+    for column, role in (("team_lead_user_id", "Team Lead"), ("champion_user_id", "Champion"),
+                         ("approver_user_id", "Approver"), ("user_id", "Owner")):
+        if investigation.get(column):
+            roles.setdefault(investigation[column], role)
+    names = {row["id"]: row.get("name") for row in
+             db.table("users").select("id,name").in_("id", list(roles)).execute().data}
+    return [InvestigationParticipant(user_id=uid, role=role, display_name=names.get(uid))
+            for uid, role in roles.items()]
+
+
+@router.get("/{investigation_id}/signatures", response_model=list[SignatureResponse])
+async def get_investigation_signatures(
+    investigation_id: str,
+    user: dict = Depends(get_current_user),
+    _gate: None = Depends(plan_gate("investigations.view")),
+):
+    db = get_supabase()
+    _check_team_access(db, investigation_id, user["id"])
+    return (db.table("investigation_signatures")
+            .select("id,investigation_id,user_id,discipline,role,signature_type,signature_hash,signed_at")
+            .eq("investigation_id", investigation_id).order("signed_at", desc=True).execute().data)
+
+
+@router.get("/{investigation_id}/audit", response_model=list[InvestigationActivity])
+async def get_investigation_activity(
+    investigation_id: str,
+    user: dict = Depends(get_current_user),
+    _gate: None = Depends(plan_gate("investigations.view")),
+):
+    """Recent activity only. Field-level change payloads stay in the ledger."""
+    db = get_supabase()
+    _check_team_access(db, investigation_id, user["id"])
+    return (db.table("investigation_audit_log")
+            .select("id,investigation_id,event_type,event_detail,actor_user_id,discipline,created_at")
+            .eq("investigation_id", investigation_id).order("created_at", desc=True)
+            .limit(100).execute().data)
 
 
 @router.post("/{investigation_id}/team", response_model=TeamMemberResponse)

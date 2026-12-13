@@ -114,6 +114,19 @@ export interface InvestigationAction {
   updated_at: string;
 }
 
+const VALID_TRANSITIONS: Record<InvestigationStatus, InvestigationStatus[]> = {
+  open: ['containment'],
+  containment: ['investigating'],
+  investigating: ['corrective_action'],
+  corrective_action: ['verification'],
+  verification: ['closed', 'corrective_action'], // can revert
+  closed: [],
+};
+
+export function isValidTransition(from: InvestigationStatus, to: InvestigationStatus): boolean {
+  return VALID_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
 export interface InvestigationSignature {
   id: string;
   investigation_id: string;

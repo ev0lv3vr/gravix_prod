@@ -6,7 +6,7 @@ import type {
   InvestigationAction,
   InvestigationSignature,
 } from '@/lib/investigations';
-import { getTeamMemberName } from '@/lib/mock-investigations';
+import { useMemberName } from './InvestigationTeam';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -100,6 +100,7 @@ export function DisciplineContent({
 // ─── D1: Team Formation ──────────────────────────────────────────────────────
 
 function D1TeamFormation({ investigation }: { investigation: Investigation }) {
+  const getTeamMemberName = useMemberName();
   const members = [
     { role: 'Team Lead', userId: investigation.team_lead_user_id },
     { role: 'Champion', userId: investigation.champion_user_id },
@@ -603,6 +604,7 @@ function ActionList({
   actions: InvestigationAction[];
   emptyText: string;
 }) {
+  const getTeamMemberName = useMemberName();
   if (actions.length === 0) {
     return <p className="text-sm text-[#64748B] italic">{emptyText}</p>;
   }

@@ -6,16 +6,9 @@ import { useRouter } from 'next/navigation';
 import { usePlan } from '@/contexts/PlanContext';
 import { usePlanGate } from '@/hooks/usePlanGate';
 import { useAuth } from '@/contexts/AuthContext';
-import { investigationsApi, type InvestigationListItem, type InvestigationStatus } from '@/lib/investigations';
+import { investigationsApi, isValidTransition, type InvestigationListItem, type InvestigationStatus } from '@/lib/investigations';
 import { StatusBadge, SeverityBadge } from '@/components/investigations/StatusBadge';
 import { daysOpen, timeAgo, STATUS_ORDER, formatStatus } from '@/components/investigations/InvestigationHelpers';
-import {
-  MOCK_INVESTIGATIONS,
-  getTeamMemberName,
-  getOpenActionCount,
-  getOverdueActionCount,
-  isValidTransition,
-} from '@/lib/mock-investigations';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -33,7 +26,6 @@ import {
   List,
   Columns3,
   Clock,
-  AlertTriangle,
   Users,
   Lock,
 } from 'lucide-react';
@@ -76,8 +68,6 @@ function KanbanCard({
   inv: InvestigationListItem;
   onDragStart: (e: React.DragEvent, inv: InvestigationListItem) => void;
 }) {
-  const openActions = getOpenActionCount(inv.id);
-  const overdueActions = getOverdueActionCount(inv.id);
 
   return (
     <Link href={`/investigations/${inv.id}`} data-testid="investigation-row">
@@ -98,14 +88,6 @@ function KanbanCard({
         )}
         <div className="flex items-center justify-between text-[10px] text-[#64748B]">
           <span>{daysOpen(inv.created_at)}d open</span>
-          <div className="flex items-center gap-2">
-            {openActions > 0 && (
-              <span className="text-warning">{openActions} open</span>
-            )}
-            {overdueActions > 0 && (
-              <span className="text-danger">{overdueActions} overdue</span>
-            )}
-          </div>
         </div>
       </div>
     </Link>
@@ -157,9 +139,7 @@ function KanbanColumn({
 // ─── List Card ────────────────────────────────────────────────────────────────
 
 function InvestigationListCard({ inv }: { inv: InvestigationListItem }) {
-  const openActions = getOpenActionCount(inv.id);
-  const overdueActions = getOverdueActionCount(inv.id);
-  const teamLead = getTeamMemberName(inv.team_lead_user_id);
+  const teamLead = inv.team_lead_user_id?.slice(0, 8) || 'Unassigned';
 
   return (
     <Link href={`/investigations/${inv.id}`} data-testid="investigation-row">
@@ -189,17 +169,6 @@ function InvestigationListCard({ inv }: { inv: InvestigationListItem }) {
             </div>
           </div>
           <div className="flex items-center gap-3 md:flex-col md:items-end md:gap-1">
-            {openActions > 0 && (
-              <span className="text-xs text-warning flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3" />
-                {openActions} open
-              </span>
-            )}
-            {overdueActions > 0 && (
-              <span className="text-xs text-danger flex items-center gap-1">
-                {overdueActions} overdue
-              </span>
-            )}
             <span className="text-[10px] text-[#64748B]">{timeAgo(inv.updated_at)}</span>
           </div>
         </div>
@@ -244,23 +213,10 @@ export default function InvestigationsListPage() {
       if (severityFilter !== 'all') params.severity = severityFilter;
       if (search.trim()) params.search = search.trim();
 
-      // Only substitute mock data in development — never present fabricated
-      // investigations as real in production.
-      const useMock = process.env.NODE_ENV === 'development';
-      let data: InvestigationListItem[];
-      try {
-        data = await investigationsApi.list(params);
-      } catch (innerErr) {
-        if (useMock) {
-          data = MOCK_INVESTIGATIONS;
-        } else {
-          throw innerErr;
-        }
-      }
-      setInvestigations(data);
+      setInvestigations(await investigationsApi.list(params));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load investigations');
-      setInvestigations(process.env.NODE_ENV === 'development' ? MOCK_INVESTIGATIONS : []);
+      setInvestigations([]);
     } finally {
       setLoading(false);
     }
