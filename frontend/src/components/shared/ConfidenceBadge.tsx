@@ -4,15 +4,18 @@ import { cn } from '@/lib/utils';
 import { useEffect, useState } from 'react';
 
 interface ConfidenceBadgeProps {
-  score: number; // 0-100
+  score: number | null; // 0–1 from the analysis API
   caseCount?: number;
   className?: string;
 }
 
-export function ConfidenceBadge({ score, caseCount, className }: ConfidenceBadgeProps) {
+export function ConfidenceBadge({ score: fraction, caseCount, className }: ConfidenceBadgeProps) {
+  const score = typeof fraction === 'number' && fraction >= 0 && fraction <= 1
+    ? Math.round(fraction * 100) : null;
   const [animated, setAnimated] = useState(0);
 
   useEffect(() => {
+    if (score === null) return;
     const timer = setTimeout(() => setAnimated(score), 100);
     return () => clearTimeout(timer);
   }, [score]);
@@ -24,6 +27,7 @@ export function ConfidenceBadge({ score, caseCount, className }: ConfidenceBadge
     return '#EF4444'; // red
   };
 
+  if (score === null) return null;
   const color = getColor(score);
   const diameter = 48;
   const strokeWidth = 4;
@@ -34,7 +38,7 @@ export function ConfidenceBadge({ score, caseCount, className }: ConfidenceBadge
   const hasKnowledge = caseCount !== undefined && caseCount > 0;
 
   return (
-    <div className={cn('flex flex-col items-center gap-1', className)}>
+    <div data-testid="confidence-badge" className={cn('flex flex-col items-center gap-1', className)}>
       <div className="relative" style={{ width: diameter, height: diameter }}>
         <svg width={diameter} height={diameter} className="transform -rotate-90">
           <circle cx={diameter / 2} cy={diameter / 2} r={radius} fill="none" stroke="#374151" strokeWidth={strokeWidth} />

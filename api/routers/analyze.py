@@ -21,7 +21,7 @@ from schemas.analyze import (
     FailureAnalysisResponse,
     FailureAnalysisListItem,
 )
-from services.ai_engine import analyze_failure
+from services.ai_engine import analyze_failure, valid_confidence
 from services.usage_service import can_use_analysis, increment_analysis_usage
 from services.ai_output_filter import filter_ai_output
 from utils.normalizer import normalize_substrate
@@ -193,7 +193,7 @@ async def create_analysis(
             "contributing_factors": ai_result.get("contributing_factors", []),
             "recommendations": ai_result.get("recommendations", []),
             "prevention_plan": ai_result.get("prevention_plan", ""),
-            "confidence_score": ai_result.get("confidence_score", 0.0),
+            "confidence_score": valid_confidence(ai_result.get("confidence_score")),
             "root_cause_category": classify_root_cause_category(root_causes),
             "status": "completed",
             "processing_time_ms": ai_result.get("processing_time_ms"),

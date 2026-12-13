@@ -9,7 +9,7 @@ async function services(page: Page, plan: 'free' | 'pro' = 'free') {
   const calls = {
     specs: [] as Record<string, unknown>[], failures: [] as Record<string, unknown>[],
     feedback: [] as Record<string, unknown>[], checkout: [] as Record<string, unknown>[],
-    uploads: 0, pdf: 0, magicLink: '', challenge: '', quota: false, throttle: false, quoted: true,
+    uploads: 0, pdf: 0, confidence: 0.7 as number | null, magicLink: '', challenge: '', quota: false, throttle: false, quoted: true,
   };
   const user = { id: 'fixture', role: 'authenticated', aud: 'authenticated',
     email: 'engineer@example.invalid', app_metadata: {}, user_metadata: {}, plan };
@@ -68,7 +68,7 @@ async function services(page: Page, plan: 'free' | 'pro' = 'free') {
     if (calls.throttle) return route.fulfill({ status: 429, headers: { ...headers, 'Retry-After': '4' },
       json: { detail: 'Rate limit exceeded' } });
     return route.fulfill({ headers, json: {
-      id: 'report-1', confidence_score: 0.7, knowledge_evidence_count: 12,
+      id: 'report-1', confidence_score: calls.confidence, knowledge_evidence_count: 12,
       recommended_spec: { title: 'Fixture epoxy', chemistry: 'Epoxy' },
       root_causes: [{ cause: 'Fixture surface contamination', confidence: 0.7, explanation: 'Inspect the surface' }],
     } });
@@ -115,26 +115,40 @@ for (const kind of ['spec', 'failure'] as const) {
 for (const kind of ['spec', 'failure'] as const) {
   test(kind + ' keeps feedback and PDF actions reachable on phones', async ({ page }) => {
     const calls = await services(page, 'pro');
+    calls.confidence = kind === 'spec' ? 0 : null;
     await page.setViewportSize({ width: kind === 'spec' ? 390 : 320, height: 700 });
     await page.goto(kind === 'spec' ? '/tool' : '/failure');
     await fill(page, kind);
     await signIn(page);
     const pdf = page.getByRole('button', { name: 'Export PDF' });
+    await expect(pdf).toBeEnabled();
+    const badge = page.getByTestId('analysis-results').getByTestId('confidence-badge');
+    if (kind === 'spec') await expect(badge).toContainText('0%');
+    else await expect(badge).toHaveCount(0);
     const download = page.waitForEvent('download');
     await pdf.click();
     await download;
     await page.getByTestId('feedback-helpful').click();
     const submit = page.getByRole('button', { name: 'Submit Feedback' });
     await submit.click();
-    await expect(page.getByTestId('feedback-success')).toBeVisible();
+    await expect(page.getByTestId('feedback-success')).toContainText('Your feedback was saved');
+    if (kind === 'failure') {
+      await expect(page.getByRole('link', { name: /Create 8D Investigation/ })).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { name: 'Rationale' })).toHaveCount(0);
+    }
     expect(calls.pdf).toBe(1);
     expect(calls.feedback).toHaveLength(1);
     expect(calls.feedback[0][kind === 'spec' ? 'spec_id' : 'analysis_id']).toBe('report-1');
     for (const width of [320, 390, 768, 1024]) {
       await page.setViewportSize({ width, height: 700 });
-      await expect.poll(() => pdf.evaluate(el => {
-        const actions = el.parentElement!;
-        return actions.scrollWidth <= actions.clientWidth && actions.getBoundingClientRect().right <= innerWidth;
+      await expect.poll(() => page.getByTestId('analysis-results').evaluate(panel => {
+        const bounds = panel.getBoundingClientRect();
+        const actions = Array.from(panel.querySelectorAll('a, button'));
+        return panel.scrollWidth <= panel.clientWidth && actions.every(el => {
+          const rect = el.getBoundingClientRect();
+          return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        });
       })).toBe(true);
     }
   });

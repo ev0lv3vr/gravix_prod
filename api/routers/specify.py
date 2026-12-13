@@ -13,7 +13,8 @@ from schemas.specify import (
     SpecRequestResponse,
     SpecRequestListItem,
 )
-from services.ai_engine import generate_spec
+from services.ai_engine import generate_spec, valid_confidence
+from services.ai_output_filter import filter_ai_output
 from services.product_matching import find_matching_products
 from services.usage_service import can_use_spec, increment_spec_usage
 
@@ -85,8 +86,8 @@ async def create_spec(
             "application_guidance": ai_result.get("application_guidance"),
             "warnings": ai_result.get("warnings", []),
             "alternatives": ai_result.get("alternatives", []),
-            # NOTE: spec_requests table in Supabase does not currently have confidence_score column
-            # (it exists in API response schema). Avoid writing a non-existent column.
+            "confidence_score": valid_confidence(ai_result.get("confidence_score")),
+            "knowledge_evidence_count": ai_result.get("knowledge_evidence_count"),
             "status": "completed",
             "processing_time_ms": ai_result.get("processing_time_ms"),
             "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -114,7 +115,7 @@ async def create_spec(
         ).eq("id", spec_id).execute()
         record["status"] = "failed"
 
-    resp = SpecRequestResponse(**record)
+    resp = SpecRequestResponse(**filter_ai_output(record, user.get("plan", "free")))
     if record["status"] == "failed" and error_detail:
         resp_dict = resp.model_dump()
         resp_dict["error_detail"] = error_detail
@@ -138,7 +139,7 @@ async def list_specs(user: dict = Depends(get_current_user), response: Response 
         .limit(50)
         .execute()
     )
-    return [SpecRequestListItem(**item) for item in result.data]
+    return [SpecRequestListItem(**filter_ai_output(item, user.get("plan", "free"))) for item in result.data]
 
 
 @router.get("/{spec_id}", response_model=SpecRequestResponse)
@@ -161,4 +162,4 @@ async def get_spec(
     if not result.data:
         raise HTTPException(status_code=404, detail="Spec request not found")
 
-    return SpecRequestResponse(**result.data[0])
+    return SpecRequestResponse(**filter_ai_output(result.data[0], user.get("plan", "free")))

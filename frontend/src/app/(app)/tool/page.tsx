@@ -140,7 +140,7 @@ export default function SpecToolPage() {
           whenToUse: 'See advantages/disadvantages',
         })),
         matchingProducts: matchingProducts,
-        confidenceScore: response.confidence_score || response.confidenceScore || 0.85,
+        confidenceScore: response.confidence_score ?? response.confidenceScore ?? null,
         knowledgeEvidenceCount: response.knowledge_evidence_count ?? response.knowledgeEvidenceCount ?? undefined,
         knownRisks: response.known_risks || response.knownRisks || undefined,
         knownRiskData: (() => {

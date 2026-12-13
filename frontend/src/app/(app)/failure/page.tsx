@@ -101,7 +101,7 @@ function StandardFailureAnalysis() {
       const contribFactors = response.contributingFactors || response.contributing_factors || [];
       const recs = response.recommendations || [];
       const prevPlan = response.prevention_plan || response.preventionPlan || '';
-      const confScore = response.confidence_score || response.confidenceScore || 0.85;
+      const confScore = response.confidence_score ?? response.confidenceScore ?? null;
       const simCases = response.similar_cases || response.similarCases || [];
       const knowledgeEvidenceCount = response.knowledge_evidence_count ?? response.knowledgeEvidenceCount ?? undefined;
 
@@ -146,7 +146,7 @@ function StandardFailureAnalysis() {
       const mapped: FailureResultData = {
         diagnosis: {
           topRootCause: rootCauses[0]?.cause || 'Analysis Complete',
-          confidence: rootCauses[0]?.confidence || 0.85,
+          confidence: rootCauses[0]?.confidence ?? null,
           explanation: rootCauses[0]?.explanation || 'See details below.',
         },
         rootCauses: rootCauses.map((rc, i) => ({

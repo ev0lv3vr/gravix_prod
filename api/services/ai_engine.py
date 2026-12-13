@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 CLAUDE_API_URL = "https://api.anthropic.com/v1/messages"
 
 
+def valid_confidence(value: object) -> float | None:
+    """Keep genuine scores, including zero. Missing data is not a prediction."""
+    if type(value) in (float, int) and 0 <= value <= 1:
+        return float(value)
+    return None
+
+
 async def _call_claude(
     system_prompt: str,
     user_prompt: str,
@@ -227,8 +234,8 @@ async def analyze_failure(analysis_data: dict) -> dict:
 
     # 6.4 — Confidence calibration
     try:
-        ai_confidence = result.get("confidence_score", 0.0)
-        if isinstance(ai_confidence, (int, float)) and patterns:
+        ai_confidence = valid_confidence(result.get("confidence_score"))
+        if ai_confidence is not None and patterns:
             calibrated, evidence_count = calibrate_confidence(ai_confidence, patterns)
             result["confidence_score"] = calibrated
             if evidence_count is not None:
@@ -301,8 +308,8 @@ async def generate_spec(spec_data: dict) -> dict:
 
     # 6.4 — Confidence calibration for specs
     try:
-        ai_confidence = result.get("confidence_score", 0.0)
-        if isinstance(ai_confidence, (int, float)) and patterns:
+        ai_confidence = valid_confidence(result.get("confidence_score"))
+        if ai_confidence is not None and patterns:
             calibrated, evidence_count = calibrate_confidence(ai_confidence, patterns)
             result["confidence_score"] = calibrated
             if evidence_count is not None:
