@@ -13,6 +13,8 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Mail, Eye, EyeOff, Check, X as XIcon } from 'lucide-react';
+import { EmailCode } from './EmailCode';
+import { deliveryError } from '@/lib/emailSignIn';
 import { useAuth } from '@/contexts/AuthContext';
 
 type AuthView = 'sign-in' | 'sign-up' | 'forgot-password' | 'check-email' | 'magic-sent' | 'reset-sent';
@@ -162,7 +164,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
     setError(null);
     try {
       const response = await sendMagicLink(email.trim());
-      if (response.error) setError(response.error.message);
+      if (response.error) setError(deliveryError(response.error));
       else {
         setSubmittedEmail(email);
         setView('magic-sent');
@@ -583,6 +585,7 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
               Check your inbox and click the link to reset your password.
             </DialogDescription>
 
+            <EmailCode email={submittedEmail} reset />
             <ErrorMessage />
 
             <div className="flex flex-col gap-3 items-center mt-6">
@@ -624,8 +627,9 @@ export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomple
               {view === 'magic-sent' ? 'We sent a sign-in link to ' : 'Check your email to verify your account. We sent a confirmation link to '} <strong className="text-white">{submittedEmail}</strong>.
             </DialogDescription>
             <p className="mt-3 text-sm text-slate-300">
-              Open the newest link on this device in the same browser you’re using now.
+              Open the newest email link or enter your code below.
             </p>
+            <EmailCode email={submittedEmail} />
             <div className="flex flex-wrap gap-3 justify-center mt-6">
               <Button
                 variant="ghost"

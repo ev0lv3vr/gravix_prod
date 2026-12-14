@@ -610,3 +610,150 @@ test('material search and sign-in keep phone-sized tap targets and full-width ta
   await page.goto('/failure');
   await expect(page.getByTestId('failure-description')).toHaveCSS('font-size', '16px');
 });
+
+test.describe('email confirmation', () => {
+  const code = '83c34ec9-0f0c-4adc-bba5-0a102a7b5eb8';
+  const hash = 'pkce_' + 'a'.repeat(64);
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+    'access-control-allow-methods': '*' };
+  const reply = {
+    user: { id: 'fixture', email: 'engineer@example.invalid', aud: 'authenticated', role: 'authenticated',
+      app_metadata: {}, user_metadata: {} },
+    token_type: 'bearer', access_token: 'fixture-access-token', refresh_token: 'fixture-refresh', expires_in: 3600,
+  };
+
+  test('an email opened in a separate browser completes in the requesting tab without another send', async ({ page, browser }) => {
+    const calls = await services(page);
+    let sends = 0;
+    let exchanges = 0;
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url().includes('/auth/v1/otp')) sends++;
+    });
+    await page.route('**/auth/v1/token?grant_type=pkce', route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      const body = route.request().postDataJSON();
+      expect(body.auth_code).toBe(code);
+      expect(createHash('sha256').update(body.code_verifier).digest('base64url')).toBe(calls.challenge);
+      exchanges++;
+      return route.fulfill({ headers, json: reply });
+    });
+    await page.goto('/history');
+    await page.getByTestId('auth-email').fill(reply.user.email);
+    await page.getByRole('button', { name: 'Send magic link' }).click();
+    await expect(page.getByText('Check your inbox')).toBeVisible();
+    const other = await browser.newContext({ viewport: { width: 320, height: 568 } });
+    try {
+      const emailApp = await other.newPage();
+      await services(emailApp);
+      const callback = new URL(calls.magicLink);
+      callback.searchParams.set('code', code);
+      await emailApp.goto(callback.href);
+      await expect(emailApp.getByRole('button', { name: 'Copy one-time code' })).toBeVisible();
+      await expect(emailApp).toHaveURL(/\/auth\/confirm$/);
+      await expect(emailApp.getByRole('button', { name: 'Send new link' })).toHaveCount(0);
+      expect(await emailApp.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+      expect(exchanges).toBe(0);
+      await page.getByLabel('One-time code').fill(await emailApp.locator('code').innerText());
+      await page.getByRole('button', { name: 'Verify code' }).click();
+      await expect(page.getByRole('heading', { name: 'Analysis History' })).toBeVisible();
+      expect(exchanges).toBe(1);
+      expect(sends).toBe(1);
+    } finally {
+      await other.close();
+    }
+  });
+
+  for (const type of ['email', 'recovery']) {
+    test(type + ' link works without request cookies and waits for a deliberate click', async ({ page, baseURL }) => {
+      await services(page);
+      let verifications = 0;
+      await page.route('**/auth/v1/verify', route => {
+        if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+        expect(route.request().postDataJSON()).toMatchObject({ token_hash: hash, type });
+        verifications++;
+        return route.fulfill({ headers, json: reply });
+      });
+      const next = new URL('/auth/callback?next=%2Fhistory', baseURL);
+      const params = new URLSearchParams({ type, token_hash: hash, return_to: next.href });
+      await page.goto('/auth/confirm#' + params);
+      const button = page.getByRole('button', { name: type === 'email' ? 'Continue to Gravix' : 'Continue to password reset' });
+      await expect(button).toBeVisible();
+      await expect(page).toHaveURL(/\/auth\/confirm$/);
+      expect(verifications).toBe(0);
+      await button.click();
+      await expect(page).toHaveURL(type === 'email' ? /\/history$/ : /\/auth\/reset$/);
+      expect(verifications).toBe(1);
+    });
+  }
+
+  test('emailed digits verify against the requested address and resume a single draft', async ({ page }) => {
+    const calls = await services(page);
+    let count = 0;
+    await page.route('**/auth/v1/verify', route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      expect(route.request().postDataJSON()).toMatchObject({ email: reply.user.email, token: '12345678', type: 'email' });
+      count++;
+      return route.fulfill({ headers, json: reply });
+    });
+    await page.goto('/failure');
+    await fill(page, 'failure');
+    await page.getByTestId('auth-email').fill(reply.user.email);
+    await page.getByRole('button', { name: 'Send magic link' }).click();
+    await page.getByLabel('One-time code').fill('12345678');
+    await page.getByRole('button', { name: 'Verify code' }).click();
+    await expect.poll(() => calls.failures.length).toBe(1);
+    await expect(page.getByTestId('auth-modal')).toBeHidden();
+    expect(count).toBe(1);
+    expect(calls.failures).toMatchObject([{ substrate_a: 'Steel', substrate_b: 'ABS' }]);
+  });
+
+  test('an invalid or used token cannot sign in or send a new email', async ({ page }) => {
+    const calls = await services(page);
+    let verifies = 0;
+    await page.route('**/auth/v1/verify', route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      verifies++;
+      return route.fulfill({ status: 403, headers, json: { error_code: 'otp_expired', msg: 'Expired' } });
+    });
+    await page.goto('/auth/confirm#token_hash=' + hash + '&type=arbitrary');
+    await expect(page.getByText('This link is incomplete')).toBeVisible();
+    expect(verifies).toBe(0);
+    await page.goto('/auth/confirm?new=1#type=email&token_hash=' + hash + '&return_to=https://example.invalid/');
+    await page.getByRole('button', { name: 'Continue to Gravix' }).click();
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('expired');
+    await expect(page).toHaveURL(/\/auth\/confirm$/);
+    expect(verifies).toBe(1);
+    expect(calls.magicLink).toBe('');
+  });
+});
+
+test('email confirmation refuses third-party return URLs even after a valid verification', async ({ page }) => {
+  await services(page);
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  await page.route('**/auth/v1/verify', route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    return route.fulfill({ headers, json: {
+      user: { id: 'fixture', email: 'engineer@example.invalid', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {} },
+      token_type: 'bearer', access_token: 'fixture-access-token', refresh_token: 'fixture-refresh', expires_in: 3600,
+    } });
+  });
+  const params = new URLSearchParams({ type: 'email', token_hash: 'a'.repeat(64), return_to: 'https://example.invalid/auth/callback?next=/history' });
+  await page.goto('/auth/confirm#' + params);
+  const safe = new URL('/dashboard', page.url());
+  await page.getByRole('button', { name: 'Continue to Gravix' }).click();
+  await expect(page).toHaveURL(safe.href);
+});
+
+test('email confirmation handles a throttled request without claiming it was sent', async ({ page }) => {
+  await services(page);
+  await page.route('**/auth/v1/otp?*', route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    return route.fulfill({ status: 429, headers, json: { code: 'over_email_send_rate_limit', msg: 'limit' } });
+  });
+  await page.goto('/auth/error?next=%2Fhistory');
+  await page.getByLabel('Email address').fill('engineer@example.invalid');
+  await page.getByRole('button', { name: 'Send new link' }).click();
+  await expect(page.getByRole('main').getByRole('alert')).toContainText('temporarily limited');
+  await expect(page.getByText('Check your inbox')).toHaveCount(0);
+});

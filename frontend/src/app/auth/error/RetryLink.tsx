@@ -6,6 +6,8 @@ import { MailCheck, MailPlus, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { HydratedForm } from '@/components/forms/HydratedForm';
 import { Input } from '@/components/ui/input';
+import { deliveryError } from '@/lib/emailSignIn';
+import { EmailCode } from '@/components/auth/EmailCode';
 import { useAuth } from '@/contexts/AuthContext';
 import { PREVIEW_OFFLINE } from '@/lib/env';
 
@@ -13,17 +15,21 @@ export function RetryLink({ next, missingVerifier }: { next: string; missingVeri
   const { user, loading, sendMagicLink, resetPassword } = useAuth();
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const [error, setError] = useState('');
   const reset = next === '/auth/reset';
   const sent = state === 'sent';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (loading || state === 'sending' || sent || PREVIEW_OFFLINE) return;
+    setError('');
     setState('sending');
     try {
       const result = reset ? await resetPassword(email.trim()) : await sendMagicLink(email.trim(), next);
+      if (result.error) setError(deliveryError(result.error));
       setState(result.error ? 'failed' : 'sent');
     } catch {
+      setError(deliveryError({}));
       setState('failed');
     }
   }
@@ -41,12 +47,12 @@ export function RetryLink({ next, missingVerifier }: { next: string; missingVeri
             <Button asChild className="h-12 w-full"><Link href={next}>Continue</Link></Button>
           </>
         ) : sent ? (
-          <div role="status">
-            <h1 className="text-xl font-semibold text-white">Check your inbox</h1>
+          <div>
+            <h1 role="status" className="text-xl font-semibold text-white">Check your inbox</h1>
             <p className="mt-3 text-sm leading-6 text-slate-300">
-              Open the newest link in this browser. If your email app opens links in a separate window,
-              choose this browser from its menu.
+              Keep this tab open. Use your newest email link or enter your code below.
             </p>
+            <EmailCode email={email.trim()} reset={reset} next={next} />
           </div>
         ) : (
           <>
@@ -65,9 +71,9 @@ export function RetryLink({ next, missingVerifier }: { next: string; missingVeri
                 <label htmlFor="retry-email" className="block text-sm font-medium text-white">Email address</label>
                 <Input id="retry-email" type="email" autoComplete="email" required value={email}
                   onChange={e => setEmail(e.target.value)} className="h-12 text-base" />
-                <p className="text-sm leading-5 text-slate-300">Open the newest link on this device in this browser.</p>
+                <p className="text-sm leading-5 text-slate-300">Keep this tab open while you check your email.</p>
                 {state === 'failed' && (
-                  <p role="alert" className="text-sm text-amber-300">We couldn’t send a link. Check the address and try again in a minute.</p>
+                  <p role="alert" className="text-sm text-amber-300">{error}</p>
                 )}
                 <Button className="h-12 w-full gap-2" type="submit" disabled={loading || state === 'sending'}>
                   {state === 'sending' ? 'Sending…' : reset ? 'Send reset link' : 'Send new link'}

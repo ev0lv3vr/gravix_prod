@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Reset your Gravix password</title></head>
+<body style="margin:0;background:#edf2f7;font-family:Arial,Helvetica,sans-serif;color:#13253e">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#edf2f7"><tr><td align="center" style="padding:28px 12px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" style="max-width:520px;border-radius:14px;border:1px solid #dce5ef">
+      <tr><td bgcolor="#0a1628" style="border-radius:14px 14px 0 0;padding:22px 26px;color:#fff;font:bold 19px monospace;letter-spacing:2px">GRAVIX<span style="color:#60a5fa">.</span></td></tr>
+      <tr><td style="padding:28px 26px">
+        <h1 style="margin:0 0 14px;font-size:25px;line-height:32px;color:#0a1628">Reset your password</h1>
+        <p style="margin:0 0 22px;font-size:16px;line-height:24px">Use this secure link to choose a new password for your Gravix account.</p>
+        <table role="presentation" cellpadding="0" cellspacing="0"><tr><td bgcolor="#1d4ed8" style="border-radius:7px;mso-padding-alt:15px 23px">
+          <a href="{{ .SiteURL }}/auth/confirm#type=recovery&amp;token_hash={{ .TokenHash }}" style="display:inline-block;padding:15px 23px;font:bold 16px Arial,sans-serif;color:#fff;text-decoration:none">Reset my password</a>
+        </td></tr></table>
+        <p style="margin:26px 0 10px;font-size:14px;line-height:21px;color:#43546d">Or enter this one-time code in the Gravix tab where you requested this email.</p>
+        <div style="padding:14px 12px;background:#f0f5fc;border-radius:6px;font:bold 23px monospace;letter-spacing:3px;color:#13253e;text-align:center">{{ .Token }}</div>
+        <p style="margin:16px 0 0;font-size:14px;line-height:21px;color:#43546d">Use either the link or the code once. Never share them with anyone.</p>
+      </td></tr>
+      <tr><td style="padding:20px 26px;border-top:1px solid #dde6f0;color:#53657c;font-size:13px;line-height:20px">If you didn’t request a reset, your password won’t change. You can ignore this email.</td></tr>
+    </table>
+  </td></tr></table>
+</body>
+</html>
