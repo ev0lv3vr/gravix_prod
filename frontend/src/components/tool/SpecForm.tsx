@@ -7,6 +7,7 @@ import { MultiSelectChips, type ChipOption } from '@/components/forms/MultiSelec
 import { ConditionalSubField } from '@/components/forms/ConditionalSubField';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
+import { HydratedForm } from '@/components/forms/HydratedForm';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
@@ -42,8 +43,10 @@ interface SpecFormData {
 }
 
 interface SpecFormProps {
-  onSubmit: (data: SpecFormData) => void;
+  onSubmit: (data: SpecFormData, complete: boolean) => void;
   isLoading?: boolean;
+  retrySeconds?: number;
+  initialData?: SpecFormData;
 }
 
 // ─── Load Type Options (12) ────────────────────────────────────
@@ -96,8 +99,9 @@ const GAP_HELPER_TEXT: Record<string, string> = {
   unknown: 'Gap in mm, if known',
 };
 
-// ─── Application Method Options (10 total) ─────────────────────
+// ─── Application Method Options ─────────────────────
 const APPLICATION_METHOD_OPTIONS = [
+  { value: 'manual_bottle', label: 'Manual bottle' },
   { value: 'manual_syringe', label: 'Manual (Syringe / Cartridge Gun)' },
   { value: 'manual_brush', label: 'Manual (Brush / Spatula / Trowel)' },
   { value: 'automated_dispense', label: 'Automated Dispense (Meter-Mix)' },
@@ -147,8 +151,8 @@ const PRODUCT_SUGGESTIONS: SuggestionCategory[] = [
 ];
 
 // ─── Component ─────────────────────────────────────────────────
-export function SpecForm({ onSubmit, isLoading = false }: SpecFormProps) {
-  const [formData, setFormData] = useState<SpecFormData>({
+export function SpecForm({ onSubmit, initialData, retrySeconds = 0, isLoading = false }: SpecFormProps) {
+  const [formData, setFormData] = useState<SpecFormData>(initialData ?? {
     substrateA: '',
     substrateB: '',
     productConsidered: '',
@@ -237,9 +241,7 @@ export function SpecForm({ onSubmit, isLoading = false }: SpecFormProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (validate()) {
-      onSubmit(formData);
-    }
+    if (!isLoading && !retrySeconds) onSubmit(formData, validate());
   };
 
   const updateField = <K extends keyof SpecFormData>(key: K, value: SpecFormData[K]) => {
@@ -258,7 +260,7 @@ export function SpecForm({ onSubmit, isLoading = false }: SpecFormProps) {
     <div>
       <h2 className="text-xl font-semibold text-white mb-6">Specify a Material</h2>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <HydratedForm onSubmit={handleSubmit} className="space-y-5">
         {/* ═══════════════════ ZONE 1: Core Fields ═══════════════════ */}
 
         {/* 1. Substrate 1 + 2 — side-by-side on desktop */}
@@ -270,7 +272,6 @@ export function SpecForm({ onSubmit, isLoading = false }: SpecFormProps) {
             value={formData.substrateA}
             onChange={(v) => updateField('substrateA', v)}
             required
-            autoFocus
             recentKey="gravix_recent_substrates_a"
             error={errors.substrateA}
             data-testid="spec-substrate-a"
@@ -564,11 +565,11 @@ export function SpecForm({ onSubmit, isLoading = false }: SpecFormProps) {
           type="submit"
           data-testid="spec-submit"
           className="w-full h-12 bg-accent-500 hover:bg-accent-600 text-white text-base font-medium mt-8"
-          disabled={isLoading}
+          disabled={isLoading || retrySeconds > 0}
         >
-          {isLoading ? 'Generating…' : 'Generate Specification →'}
+          {retrySeconds ? `Try again in ${retrySeconds}s` : isLoading ? 'Generating…' : 'Generate Specification →'}
         </Button>
-      </form>
+      </HydratedForm>
     </div>
   );
 }

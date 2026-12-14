@@ -12,6 +12,22 @@ class TeamMemberAdd(BaseModel):
     discipline: Optional[str] = None
 
 
+class InvestigationParticipant(BaseModel):
+    user_id: str
+    role: Optional[str] = None
+    display_name: Optional[str] = None
+
+
+class InvestigationActivity(BaseModel):
+    id: str
+    investigation_id: str
+    event_type: str
+    event_detail: Optional[str] = None
+    actor_user_id: Optional[str] = None
+    discipline: Optional[str] = None
+    created_at: datetime
+
+
 class TeamMemberResponse(BaseModel):
     id: str
     user_id: str

@@ -26,12 +26,6 @@ export default function FailureHistoryDetailPage({ params }: { params: { id: str
   const [analysis, setAnalysis] = useState<FailureDetail | null>(null);
 
   useEffect(() => {
-    if (!authLoading && !authUser) {
-      window.location.href = '/';
-    }
-  }, [authUser, authLoading]);
-
-  useEffect(() => {
     if (authLoading || !authUser) return;
 
     let cancelled = false;
@@ -115,14 +109,14 @@ export default function FailureHistoryDetailPage({ params }: { params: { id: str
 
   return (
     <div className="container mx-auto px-6 py-10" data-testid="analysis-detail">
-      <div className="flex items-center justify-between gap-4 mb-8">
-        <div>
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0 break-words">
           <h1 className="text-2xl font-bold text-white">Failure Analysis</h1>
           <p className="text-sm text-[#94A3B8] mt-1">
             {substrateA && substrateB ? `${substrateA} → ${substrateB}` : (analysis?.failure_mode ?? analysis?.failureMode ?? '—')}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
           <Button
             variant="outline"
             disabled={!canExportPdf}

@@ -3,17 +3,12 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { usePlan } from '@/contexts/PlanContext';
+import { usePlanGate } from '@/hooks/usePlanGate';
 import { useAuth } from '@/contexts/AuthContext';
-import { investigationsApi, type InvestigationListItem, type InvestigationStatus } from '@/lib/investigations';
+import { investigationsApi, isValidTransition, type InvestigationListItem, type InvestigationStatus } from '@/lib/investigations';
 import { StatusBadge, SeverityBadge } from '@/components/investigations/StatusBadge';
 import { daysOpen, timeAgo, STATUS_ORDER, formatStatus } from '@/components/investigations/InvestigationHelpers';
-import {
-  MOCK_INVESTIGATIONS,
-  getTeamMemberName,
-  getOpenActionCount,
-  getOverdueActionCount,
-  isValidTransition,
-} from '@/lib/mock-investigations';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -31,7 +26,6 @@ import {
   List,
   Columns3,
   Clock,
-  AlertTriangle,
   Users,
   Lock,
 } from 'lucide-react';
@@ -53,7 +47,7 @@ function UpgradePrompt() {
           photo annotation, audit logging, and OEM-ready report generation.
         </p>
         <p className="text-sm text-[#64748B] mb-8">
-          Available on Quality ($299/mo) and Enterprise ($799/mo) plans.
+          Available on Quality and Enterprise plans.
         </p>
         <Link href="/pricing">
           <Button className="bg-[#8B5CF6] hover:bg-[#7C3AED] text-white">
@@ -74,8 +68,6 @@ function KanbanCard({
   inv: InvestigationListItem;
   onDragStart: (e: React.DragEvent, inv: InvestigationListItem) => void;
 }) {
-  const openActions = getOpenActionCount(inv.id);
-  const overdueActions = getOverdueActionCount(inv.id);
 
   return (
     <Link href={`/investigations/${inv.id}`} data-testid="investigation-row">
@@ -96,14 +88,6 @@ function KanbanCard({
         )}
         <div className="flex items-center justify-between text-[10px] text-[#64748B]">
           <span>{daysOpen(inv.created_at)}d open</span>
-          <div className="flex items-center gap-2">
-            {openActions > 0 && (
-              <span className="text-warning">{openActions} open</span>
-            )}
-            {overdueActions > 0 && (
-              <span className="text-danger">{overdueActions} overdue</span>
-            )}
-          </div>
         </div>
       </div>
     </Link>
@@ -155,9 +139,7 @@ function KanbanColumn({
 // ─── List Card ────────────────────────────────────────────────────────────────
 
 function InvestigationListCard({ inv }: { inv: InvestigationListItem }) {
-  const openActions = getOpenActionCount(inv.id);
-  const overdueActions = getOverdueActionCount(inv.id);
-  const teamLead = getTeamMemberName(inv.team_lead_user_id);
+  const teamLead = inv.team_lead_user_id?.slice(0, 8) || 'Unassigned';
 
   return (
     <Link href={`/investigations/${inv.id}`} data-testid="investigation-row">
@@ -187,17 +169,6 @@ function InvestigationListCard({ inv }: { inv: InvestigationListItem }) {
             </div>
           </div>
           <div className="flex items-center gap-3 md:flex-col md:items-end md:gap-1">
-            {openActions > 0 && (
-              <span className="text-xs text-warning flex items-center gap-1">
-                <AlertTriangle className="w-3 h-3" />
-                {openActions} open
-              </span>
-            )}
-            {overdueActions > 0 && (
-              <span className="text-xs text-danger flex items-center gap-1">
-                {overdueActions} overdue
-              </span>
-            )}
             <span className="text-[10px] text-[#64748B]">{timeAgo(inv.updated_at)}</span>
           </div>
         </div>
@@ -230,14 +201,8 @@ export default function InvestigationsListPage() {
   const [dragItem, setDragItem] = useState<InvestigationListItem | null>(null);
   const [transitionError, setTransitionError] = useState<string | null>(null);
 
-  // TODO: Check user plan — for now, always show (plan gating placeholder)
-  const hasQualityPlan = true;
-
-  useEffect(() => {
-    if (!authLoading && !user) {
-      window.location.href = '/';
-    }
-  }, [user, authLoading]);
+  const { isLoading: planLoading } = usePlan();
+  const { allowed: hasQualityPlan } = usePlanGate('investigations.view');
 
   const fetchInvestigations = useCallback(async () => {
     setLoading(true);
@@ -248,28 +213,20 @@ export default function InvestigationsListPage() {
       if (severityFilter !== 'all') params.severity = severityFilter;
       if (search.trim()) params.search = search.trim();
 
-      let data: InvestigationListItem[];
-      try {
-        data = await investigationsApi.list(params);
-      } catch {
-        // Fallback to mock data in development
-        data = MOCK_INVESTIGATIONS;
-      }
-      setInvestigations(data);
+      setInvestigations(await investigationsApi.list(params));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load investigations');
-      // Fallback to mock
-      setInvestigations(MOCK_INVESTIGATIONS);
+      setInvestigations([]);
     } finally {
       setLoading(false);
     }
   }, [statusFilter, severityFilter, search]);
 
   useEffect(() => {
-    if (!authLoading && user) {
+    if (!authLoading && user && !planLoading && hasQualityPlan) {
       fetchInvestigations();
     }
-  }, [authLoading, user, fetchInvestigations]);
+  }, [authLoading, user, planLoading, hasQualityPlan, fetchInvestigations]);
 
   // Get unique customers for filter
   const customers = useMemo(() => {
@@ -371,7 +328,7 @@ export default function InvestigationsListPage() {
     setDragItem(null);
   };
 
-  if (authLoading || !user) return null;
+  if (authLoading || !user || planLoading) return null;
   if (!hasQualityPlan) return <UpgradePrompt />;
 
   return (
@@ -382,7 +339,7 @@ export default function InvestigationsListPage() {
           <h1 className="text-2xl font-bold text-white">Investigations</h1>
           <p className="text-sm text-[#94A3B8] mt-1">8D quality investigations</p>
         </div>
-        <div className="flex items-center gap-3 mt-4 md:mt-0">
+        <div className="flex flex-wrap items-center gap-3 mt-4 md:mt-0">
           {/* View Toggle */}
           <div className="flex bg-brand-800 border border-[#1F2937] rounded-lg p-1">
             <button
@@ -420,7 +377,7 @@ export default function InvestigationsListPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col md:flex-row gap-3 mb-6">
+      <div className="flex flex-col md:flex-row md:flex-wrap gap-3 mb-6">
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#64748B]" />
           <Input

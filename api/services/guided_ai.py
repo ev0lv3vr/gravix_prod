@@ -170,7 +170,7 @@ async def call_claude_with_tools(
         }
     """
     headers = {
-        "x-api-key": settings.anthropic_api_key,
+        "x-api-key": settings.inference_key(),
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
     }

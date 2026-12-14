@@ -5,7 +5,7 @@ from typing import Optional
 
 
 class CheckoutRequest(BaseModel):
-    price_id: Optional[str] = None
+    price_id: str
     success_url: Optional[str] = None
     cancel_url: Optional[str] = None
 

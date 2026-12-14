@@ -118,6 +118,7 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   const [plan, setPlan] = useState<PlanTier>('free');
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
+  const [planOwner, setPlanOwner] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Track latest fetch to avoid stale responses overwriting newer data
@@ -145,13 +146,18 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
       // Only apply if this is still the latest request
       if (id !== fetchIdRef.current) return;
 
-      const normalized = normalizePlan(profile?.plan);
-      const admin = profile?.role === 'admin';
-      setPlan(normalized);
-      setIsAdmin(admin);
-      setUsage(usageResp);
-      hasDataRef.current = true;
-      writeCache(userId, normalized, admin, usageResp);
+      // A failed profile fetch (transient network error, backend cold start,
+      // or a 401 mid token-refresh) must NOT downgrade a paid user to 'free'.
+      // Only apply plan/admin (and cache them) when we actually got a profile.
+      if (profile) {
+        const normalized = normalizePlan(profile.plan);
+        const admin = profile.role === 'admin';
+        setPlan(normalized);
+        setIsAdmin(admin);
+        hasDataRef.current = true;
+        writeCache(userId, normalized, admin, usageResp);
+      }
+      if (usageResp) setUsage(usageResp);
     } catch {
       // keep existing state
     } finally {
@@ -162,6 +168,8 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   // Reset when user logs out, hydrate cache + fetch when user logs in/switches
   useEffect(() => {
     if (authLoading) return;
+    ++fetchIdRef.current;
+    setPlanOwner(userId);
 
     if (!userId) {
       purgeMismatchedCache(null);
@@ -210,11 +218,11 @@ export function PlanProvider({ children }: { children: React.ReactNode }) {
   }, [userId, authLoading, fetchPlan]);
 
   const value: PlanContextValue = {
-    plan,
-    isAdmin,
-    usage,
+    plan: planOwner === userId ? plan : 'free',
+    isAdmin: planOwner === userId && isAdmin,
+    usage: planOwner === userId ? usage : null,
     refreshPlan: useCallback(() => fetchPlan(true), [fetchPlan]),
-    isLoading,
+    isLoading: isLoading || authLoading || planOwner !== userId,
   };
 
   return <PlanContext.Provider value={value}>{children}</PlanContext.Provider>;

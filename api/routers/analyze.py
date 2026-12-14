@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status, UploadF
 from fastapi.responses import JSONResponse
 from typing import Optional, List
 
+from config import settings
 from dependencies import get_current_user
 from middleware.plan_gate import plan_gate
 from database import get_supabase
@@ -21,7 +22,7 @@ from schemas.analyze import (
     FailureAnalysisResponse,
     FailureAnalysisListItem,
 )
-from services.ai_engine import analyze_failure
+from services.ai_engine import analyze_failure, valid_confidence
 from services.usage_service import can_use_analysis, increment_analysis_usage
 from services.ai_output_filter import filter_ai_output
 from utils.normalizer import normalize_substrate
@@ -106,8 +107,12 @@ async def create_analysis(
     if not can_use_analysis(user):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Monthly analysis limit reached. Upgrade your plan for unlimited analyses.",
+            detail="Monthly analysis limit reached. Check your plan or wait for the next reset.",
         )
+
+    # Fail before writing a processing record or reserving usage.
+    if not settings.inference_enabled:
+        raise HTTPException(status_code=503, detail="AI generation is currently unavailable.")
 
     db = get_supabase()
     analysis_id = str(uuid.uuid4())
@@ -193,7 +198,7 @@ async def create_analysis(
             "contributing_factors": ai_result.get("contributing_factors", []),
             "recommendations": ai_result.get("recommendations", []),
             "prevention_plan": ai_result.get("prevention_plan", ""),
-            "confidence_score": ai_result.get("confidence_score", 0.0),
+            "confidence_score": valid_confidence(ai_result.get("confidence_score")),
             "root_cause_category": classify_root_cause_category(root_causes),
             "status": "completed",
             "processing_time_ms": ai_result.get("processing_time_ms"),
@@ -383,7 +388,6 @@ async def _run_visual_analysis(
     Sprint 11: Sends images to Claude for failure mode classification.
     """
     import httpx
-    from config import settings
     from prompts.tds_extraction import (
         get_visual_analysis_system_prompt,
         build_visual_analysis_user_prompt,
@@ -419,7 +423,7 @@ async def _run_visual_analysis(
             
             # Call Claude with image
             headers = {
-                "x-api-key": settings.anthropic_api_key,
+                "x-api-key": settings.inference_key(),
                 "anthropic-version": "2023-06-01",
                 "content-type": "application/json",
             }
@@ -461,14 +465,17 @@ async def _run_visual_analysis(
             # Parse response
             content = data.get("content", [])
             visual_data = {}
-            if content and content[0].get("type") == "text":
-                text = content[0]["text"]
+            text = "".join(block.get("text", "") for block in content if block.get("type") == "text")
+            if text:
                 try:
                     visual_data = json.loads(text)
                 except json.JSONDecodeError:
-                    if "```json" in text:
-                        json_str = text.split("```json")[1].split("```")[0].strip()
-                        visual_data = json.loads(json_str)
+                    try:
+                        if "```json" in text:
+                            json_str = text.split("```json")[1].split("```")[0].strip()
+                            visual_data = json.loads(json_str)
+                    except (json.JSONDecodeError, IndexError):
+                        visual_data = {}
             
             # Store in visual_analysis_results table
             va_id = str(uuid.uuid4())

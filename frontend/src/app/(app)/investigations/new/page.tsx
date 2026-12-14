@@ -103,11 +103,7 @@ function CreateInvestigationContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [guidedSessionIdParam]);
 
-  if (authLoading) return null;
-  if (!user) {
-    if (typeof window !== 'undefined') window.location.href = '/';
-    return null;
-  }
+  if (authLoading || !user) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

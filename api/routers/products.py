@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File,
 from pydantic import BaseModel
 
 from dependencies import get_current_user, get_optional_user
+from routers.admin import get_admin_user
 from middleware.plan_gate import plan_gate
 from database import get_supabase
 from schemas.products import (
@@ -193,7 +194,7 @@ async def extract_tds(
         from config import settings
         
         headers = {
-            "x-api-key": settings.anthropic_api_key,
+            "x-api-key": settings.inference_key(),
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
@@ -236,8 +237,8 @@ async def extract_tds(
         # Parse Claude response
         content = data.get("content", [])
         extracted = {}
-        if content and content[0].get("type") == "text":
-            text = content[0]["text"]
+        text = "".join(block.get("text", "") for block in content if block.get("type") == "text")
+        if text:
             try:
                 extracted = json.loads(text)
             except json.JSONDecodeError:
@@ -476,9 +477,14 @@ async def match_products(
 async def update_product(
     product_id: str,
     data: ProductSpecificationUpdate,
-    user: dict = Depends(get_current_user),
+    user: dict = Depends(get_admin_user),
 ):
-    """Update product specification (manual corrections)."""
+    """Update product specification (manual corrections).
+
+    product_specifications is a global catalog shared across all tenants and
+    feeds AI product matching / compliance, so edits are admin-only. Previously
+    any authenticated user could overwrite it.
+    """
     db = get_supabase()
     
     # Check exists

@@ -7,7 +7,6 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   api,
   type FeedbackSubmitData,
-  type FeedbackCreateResponse,
 } from '@/lib/api';
 
 const OUTCOME_OPTIONS = [
@@ -41,7 +40,6 @@ export function FeedbackPrompt({
   const [outcome, setOutcome] = useState(defaultOutcome ?? '');
   const [whatWorked, setWhatWorked] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<FeedbackCreateResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleThumbClick = (helpful: boolean) => {
@@ -60,13 +58,16 @@ export function FeedbackPrompt({
       was_helpful: wasHelpful,
       root_cause_confirmed: rootCauseConfirmed,
       outcome: outcome || undefined,
-      what_worked: whatWorked || undefined,
+      // The single textarea means "what worked" for positive feedback and
+      // "what could be improved" for negative feedback — route it to the
+      // matching backend field so improvement notes aren't logged as successes.
+      what_worked: wasHelpful ? whatWorked || undefined : undefined,
+      what_didnt_work: !wasHelpful ? whatWorked || undefined : undefined,
       feedback_source: feedbackSource,
     };
 
     try {
-      const res = await api.submitFeedback(data);
-      setResult(res);
+      await api.submitFeedback(data);
       setStage('done');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to submit');
@@ -76,7 +77,7 @@ export function FeedbackPrompt({
   };
 
   // Done state
-  if (stage === 'done' && result) {
+  if (stage === 'done') {
     return (
       <div className="bg-brand-800 border border-[#1F2937] rounded-lg p-6 text-center" data-testid="feedback-success">
         <CheckCircle className="w-10 h-10 text-green-400 mx-auto mb-3" />
@@ -84,11 +85,7 @@ export function FeedbackPrompt({
           Thank you for your feedback!
         </h3>
         <p className="text-sm text-[#94A3B8]">
-          Your input has improved{' '}
-          <span className="text-accent-500 font-semibold">
-            {result.cases_improved}
-          </span>{' '}
-          case{result.cases_improved !== 1 ? 's' : ''} in the knowledge base.
+          Your feedback was saved with this {specId ? 'specification' : 'analysis'}.
         </p>
       </div>
     );
@@ -100,7 +97,7 @@ export function FeedbackPrompt({
       <h3 className="text-sm font-medium text-[#94A3B8] mb-4">
         Was this analysis helpful?
       </h3>
-      <div className="flex gap-3 mb-4">
+      <div className="flex flex-wrap gap-3 mb-4">
         <button
           onClick={() => handleThumbClick(true)}
           data-testid="feedback-helpful"

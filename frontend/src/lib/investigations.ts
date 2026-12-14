@@ -114,6 +114,19 @@ export interface InvestigationAction {
   updated_at: string;
 }
 
+const VALID_TRANSITIONS: Record<InvestigationStatus, InvestigationStatus[]> = {
+  open: ['containment'],
+  containment: ['investigating'],
+  investigating: ['corrective_action'],
+  corrective_action: ['verification'],
+  verification: ['closed', 'corrective_action'], // can revert
+  closed: [],
+};
+
+export function isValidTransition(from: InvestigationStatus, to: InvestigationStatus): boolean {
+  return VALID_TRANSITIONS[from]?.includes(to) ?? false;
+}
+
 export interface InvestigationSignature {
   id: string;
   investigation_id: string;
@@ -272,11 +285,11 @@ export interface ActionCreatePayload {
 // ---------------------------------------------------------------------------
 
 import { supabase } from './supabase';
-import { API_URL, SUPABASE_URL } from './env';
+import { API_URL, SUPABASE_URL, TEST_MODE } from './env';
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
-  // Fast path: read token from localStorage
-  if (typeof window !== 'undefined') {
+  // Only isolated test sessions use the local fixture token. Real sessions use Supabase cookies.
+  if (TEST_MODE && typeof window !== 'undefined') {
     try {
       const ref = SUPABASE_URL.match(/\/\/([^.]+)\./)?.[1] || '';
       if (ref) {
@@ -293,7 +306,6 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
     } catch { /* fall through */ }
   }
 
-  // Slow path
   if (!supabase) return { 'Content-Type': 'application/json' };
   const { data: { session } } = await supabase.auth.getSession();
   return {
@@ -400,13 +412,20 @@ export const investigationsApi = {
     return res.json();
   },
 
-  // Report (returns blob)
-  async downloadReport(id: string, template?: string): Promise<void> {
+  async reportBlob(id: string, template = 'generic_8d'): Promise<Blob> {
     const headers = await getAuthHeaders();
-    const t = template || 'generic_8d';
-    const res = await fetch(`${API_URL}/v1/investigations/${id}/report?template=${t}`, { headers });
-    if (!res.ok) throw new Error('Failed to download report');
-    const blob = await res.blob();
+    const res = await fetch(
+      `${API_URL}/v1/investigations/${encodeURIComponent(id)}/report?template=${encodeURIComponent(template)}`,
+      { headers, cache: 'no-store' },
+    );
+    if (!res.ok || res.headers.get('content-type')?.split(';')[0] !== 'application/pdf') {
+      throw new Error('Unable to open the PDF. Check your access and try again.');
+    }
+    return res.blob();
+  },
+
+  async downloadReport(id: string, template?: string): Promise<void> {
+    const blob = await investigationsApi.reportBlob(id, template);
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

@@ -172,11 +172,11 @@ MINIMUM_PLAN: dict[str, str] = {
 }
 
 UPGRADE_MESSAGES: dict[str, str] = {
-    "analysis.photos": "Photo upload requires Pro ($49/mo).",
-    "history.export_pdf": "PDF export requires Pro ($49/mo).",
-    "cases.details": "Full case details require Pro ($49/mo).",
-    "products.extract_tds": "TDS extraction requires Pro ($49/mo).",
-    "investigations.create": "8D Investigations require Team ($149/mo).",
-    "intelligence.alerts": "Pattern alerts require Team ($149/mo).",
+    "analysis.photos": "Photo upload requires Pro.",
+    "history.export_pdf": "PDF export requires Pro.",
+    "cases.details": "Full case details require Pro.",
+    "products.extract_tds": "TDS extraction requires Pro.",
+    "investigations.create": "8D Investigations require Quality.",
+    "intelligence.alerts": "Pattern alerts require Quality.",
     "platform.sso": "SSO requires Enterprise. Contact sales.",
 }

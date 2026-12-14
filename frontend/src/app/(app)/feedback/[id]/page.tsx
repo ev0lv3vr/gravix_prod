@@ -63,15 +63,21 @@ export default function FeedbackPage() {
     );
   }
 
+  // The API returns snake_case fields; the FailureAnalysis type is camelCase,
+  // so read both (snake_case first) to get real values at runtime.
+  const a = analysis as Record<string, any>;
+  const substrateA = a.substrate_a ?? a.substrateA;
+  const substrateB = a.substrate_b ?? a.substrateB;
+  const rootCauses = a.root_causes ?? a.rootCauses;
+  const failureMode = a.failure_mode ?? a.failureMode;
+  const createdAt = a.created_at ?? a.createdAt;
+
   // Build substrate display
   const substrates =
-    analysis.substrateA && analysis.substrateB
-      ? `${analysis.substrateA} → ${analysis.substrateB}`
-      : null;
+    substrateA && substrateB ? `${substrateA} → ${substrateB}` : null;
 
   // Primary cause (first root cause if available)
-  const primaryCause =
-    analysis.rootCauses?.[0]?.cause ?? analysis.failureMode ?? 'Analysis';
+  const primaryCause = rootCauses?.[0]?.cause ?? failureMode ?? 'Analysis';
 
   return (
     <div className="min-h-[60vh] flex items-center justify-center px-6 py-10">
@@ -83,7 +89,7 @@ export default function FeedbackPage() {
         >
           <div className="flex items-center justify-between mb-1">
             <span className="text-xs text-[#64748B]">
-              {displayId('failure', analysisId, analysis.createdAt)}
+              {displayId('failure', analysisId, createdAt)}
             </span>
             <ExternalLink className="w-3.5 h-3.5 text-[#64748B] opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
@@ -95,9 +101,9 @@ export default function FeedbackPage() {
               Failure Analysis
             </span>
             {substrates && <span>{substrates}</span>}
-            {analysis.createdAt && (
+            {createdAt && (
               <span className="text-[#64748B]">
-                {new Date(analysis.createdAt).toISOString().slice(0, 10)}
+                {new Date(createdAt).toISOString().slice(0, 10)}
               </span>
             )}
           </div>

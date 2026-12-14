@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { API_URL, SUPABASE_URL } from './env';
+import { API_URL, SUPABASE_URL, TEST_MODE } from './env';
 import type { FailureAnalysis, SpecRequest, Case, User } from './types';
 
 /**
@@ -9,13 +9,26 @@ import type { FailureAnalysis, SpecRequest, Case, User } from './types';
 export class ApiError extends Error {
   status: number;
   detail: unknown;
+  retryAfter?: number;
 
-  constructor(message: string, status: number, detail?: unknown) {
+  constructor(message: string, status: number, detail?: unknown, retryAfter?: number) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
+    this.retryAfter = retryAfter;
   }
+}
+
+async function analysisError(response: Response, fallback: string) {
+  const body = await response.json().catch(() => ({}));
+  const message = typeof body.detail === 'string' ? body.detail : body.message || fallback;
+  const retry = Number(response.headers.get('Retry-After') || body.retry_after);
+  if (response.status === 429 && !/monthly/i.test(message)) {
+    const delay = Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : undefined;
+    return new ApiError('Rate limit reached. Please wait before trying again. Your inputs are still here.', 429, body.detail, delay);
+  }
+  return new ApiError(message, response.status, body.detail);
 }
 
 // Feedback types
@@ -212,22 +225,6 @@ function mapUserProfile(u: ApiUserProfile): User {
 }
 
 export class ApiClient {
-  // Cache the session promise to avoid redundant getSession() calls
-  // within the same tick (e.g., 4 parallel API calls on dashboard load)
-  private _sessionPromise: Promise<Record<string, string>> | null = null;
-  private _sessionCacheMs = 0;
-
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    const now = Date.now();
-    // Reuse cached session for 5 seconds — covers parallel call bursts
-    if (this._sessionPromise && now - this._sessionCacheMs < 5000) {
-      return this._sessionPromise;
-    }
-    this._sessionPromise = this._fetchAuthHeaders();
-    this._sessionCacheMs = now;
-    return this._sessionPromise;
-  }
-
   /**
    * Try to read the Supabase access token directly from localStorage.
    * This avoids the async getSession() round-trip on initial page load.
@@ -238,7 +235,7 @@ export class ApiClient {
     try {
       // 0) Holdout preview fast-path injected by scenario runner/AuthContext
       const testSession = (window as any).__GRAVIX_TEST_SESSION__ as { access_token?: string } | undefined;
-      if (testSession?.access_token) return testSession.access_token;
+      if (TEST_MODE && testSession?.access_token) return testSession.access_token;
 
       const ref = SUPABASE_URL.match(/\/\/([^.]+)\./)?.[1] || '';
 
@@ -268,7 +265,7 @@ export class ApiClient {
     }
   }
 
-  private async _fetchAuthHeaders(): Promise<Record<string, string>> {
+  private async getAuthHeaders(): Promise<Record<string, string>> {
     // Fast path: read token from localStorage (no async, no network)
     const cachedToken = this._getTokenFromStorage();
     if (cachedToken) {
@@ -325,9 +322,7 @@ export class ApiClient {
       body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      const msg = typeof error.detail === 'string' ? error.detail : (error.message || 'Failed to create analysis');
-      throw new ApiError(msg, response.status, error.detail);
+      throw await analysisError(response, 'Failed to create analysis');
     }
     return response.json();
   }
@@ -363,9 +358,7 @@ export class ApiClient {
       body: JSON.stringify(data),
     });
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      const msg = typeof error.detail === 'string' ? error.detail : (error.message || 'Failed to create spec');
-      throw new ApiError(msg, response.status, error.detail);
+      throw await analysisError(response, 'Failed to create spec');
     }
     return response.json();
   }
@@ -397,7 +390,10 @@ export class ApiClient {
     materialCategory?: string;
     failureMode?: string;
   }): Promise<Case[]> {
-    const params = new URLSearchParams(filters as Record<string, string>);
+    // Backend expects snake_case query params (material_category/failure_mode).
+    const params = new URLSearchParams();
+    if (filters?.materialCategory) params.set('material_category', filters.materialCategory);
+    if (filters?.failureMode) params.set('failure_mode', filters.failureMode);
     const response = await fetch(`${API_URL}/cases?${params}`);
     if (!response.ok) {
       throw new Error('Failed to fetch cases');
@@ -406,7 +402,7 @@ export class ApiClient {
   }
 
   async getCase(id: string): Promise<Case> {
-    const response = await fetch(`${API_URL}/cases/${id}`);
+    const response = await fetch(`${API_URL}/cases/${encodeURIComponent(id)}`, { headers: await this.getAuthHeaders() });
     if (!response.ok) {
       throw new Error('Failed to fetch case');
     }
@@ -478,7 +474,7 @@ export class ApiClient {
   }
 
   async createCheckoutSession(params: {
-    price_id?: string;
+    price_id: string;
     success_url: string;
     cancel_url: string;
   }): Promise<{ checkout_url: string }> {

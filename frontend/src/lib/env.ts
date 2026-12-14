@@ -27,3 +27,5 @@ export const SUPABASE_ANON_KEY = trimEnv(
 );
 
 export const TEST_MODE = trimEnv(process.env.NEXT_PUBLIC_TEST_MODE, '') === 'true';
+
+export const PREVIEW_OFFLINE = process.env.NEXT_PUBLIC_PREVIEW_OFFLINE === 'true';

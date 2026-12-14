@@ -15,17 +15,16 @@ interface PhotoUploadProps {
 const ACCEPTED_TYPES = [
   'image/jpeg',
   'image/png',
-  'image/heic',
-  'image/heif',
-  'image/tiff',
+  'image/webp',
+  'image/gif',
 ];
-const ACCEPTED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.heic', '.tif', '.tiff'];
+const ACCEPTED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
 
 export function PhotoUpload({
   photos,
   onChange,
   maxFiles = 5,
-  maxSizeMB = 10,
+  maxSizeMB = 5,
   helperText,
 }: PhotoUploadProps) {
   const [dragActive, setDragActive] = useState(false);
@@ -36,10 +35,9 @@ export function PhotoUpload({
 
   const validateFile = useCallback(
     (file: File): string | null => {
-      const ext = '.' + file.name.split('.').pop()?.toLowerCase();
-      const isAcceptedType = ACCEPTED_TYPES.includes(file.type) || ACCEPTED_EXTENSIONS.includes(ext);
+      const isAcceptedType = ACCEPTED_TYPES.includes(file.type);
       if (!isAcceptedType) {
-        return `Unsupported format: ${file.name}. Use JPG, PNG, HEIC, or TIF.`;
+        return `Unsupported format: ${file.name}. Use JPG, PNG, WebP, or GIF.`;
       }
       if (file.size > maxSizeBytes) {
         return `File too large: ${file.name}. Max ${maxSizeMB}MB.`;

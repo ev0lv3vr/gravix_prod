@@ -58,7 +58,7 @@ export default function NotificationsPage() {
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await notificationsApi.list({ limit: 200 });
+      const data = await notificationsApi.list({ limit: 100 });
       setNotifications(data);
     } catch {
       // silently fail

@@ -34,14 +34,30 @@ export function Header() {
   const { plan, isAdmin, isLoading: planLoading } = usePlan();
   const { allowed: showInvestigations } = usePlanGate('investigations.view');
 
-  // Lock body scroll when mobile menu is open
+  const menuButton = useRef<HTMLButtonElement>(null);
+
+  // Release the scroll lock on dismissal and when rotating into desktop mode.
   useEffect(() => {
-    if (isMobileMenuOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+    if (!isMobileMenuOpen) return;
+    const wide = window.matchMedia('(min-width: 1024px)');
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    function closeWide() {
+      if (wide.matches) setIsMobileMenuOpen(false);
     }
-    return () => { document.body.style.overflow = ''; };
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setIsMobileMenuOpen(false);
+        menuButton.current?.focus();
+      }
+    }
+    wide.addEventListener('change', closeWide);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.body.style.overflow = previous;
+      wide.removeEventListener('change', closeWide);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, [isMobileMenuOpen]);
 
   // Close analyze dropdown on click outside
@@ -78,16 +94,16 @@ export function Header() {
       <header className="sticky top-0 z-50 w-full h-16 bg-[#0A1628] border-b border-[#1F2937]">
         <div className="container mx-auto h-full flex items-center justify-between px-6">
           {/* Left: Logo + Nav */}
-          <div className="flex items-center gap-10">
+          <div className="flex items-center gap-4">
             <Link
               href="/"
-              className="text-lg font-bold font-mono text-white hover:text-accent-500 transition-colors"
+              className="inline-flex min-h-11 items-center text-lg font-bold font-mono text-white hover:text-accent-500 transition-colors"
             >
               GRAVIX
             </Link>
 
             {/* Desktop Nav */}
-            <nav className="hidden md:flex items-center gap-6">
+            <nav className="hidden lg:flex items-center gap-4">
               {/* Analyze Dropdown */}
               <div ref={analyzeRef} className="relative">
                 <button
@@ -113,6 +129,18 @@ export function Header() {
                 )}
               </div>
 
+              <Link
+                href="/calculators"
+                className="text-sm font-medium text-[#94A3B8] hover:text-white transition-colors"
+              >
+                Calculators
+              </Link>
+              <Link
+                href="/guides"
+                className="text-sm font-medium text-[#94A3B8] hover:text-white transition-colors"
+              >
+                Guides
+              </Link>
               <Link
                 href="/products"
                 className="text-sm font-medium text-[#94A3B8] hover:text-white transition-colors"
@@ -157,28 +185,32 @@ export function Header() {
           </div>
 
           {/* Right: Auth / User */}
-          <div className="hidden md:flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-3">
             {!user ? (
               <>
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="text-[#94A3B8] hover:text-white"
-                  onClick={() => setIsAuthModalOpen(true)}
+                  className="max-lg:min-h-11 text-[#94A3B8] hover:text-white"
+                  data-testid="nav-sign-in"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    setIsAuthModalOpen(true);
+                  }}
                 >
                   Sign In
                 </Button>
                 <Button
                   variant="default"
                   size="sm"
-                  className="bg-accent-500 hover:bg-accent-600 text-white"
+                  className="hidden lg:inline-flex bg-accent-500 hover:bg-accent-600 text-white"
                   onClick={() => setIsAuthModalOpen(true)}
                 >
                   Get Started Free
                 </Button>
               </>
             ) : (
-              <>
+              <div className="hidden lg:flex items-center gap-3">
                 <NotificationBell />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -196,6 +228,9 @@ export function Header() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
+                    <DropdownMenuItem asChild>
+                      <Link href="/history">Analysis history</Link>
+                    </DropdownMenuItem>
                     <DropdownMenuItem asChild>
                       <Link href="/notifications" className="flex items-center gap-2">
                         <Bell className="w-4 h-4" />
@@ -226,15 +261,18 @@ export function Header() {
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-              </>
+              </div>
             )}
           </div>
 
           {/* Mobile: Bell + Hamburger */}
-          <div className="flex md:hidden items-center gap-2">
+          <div className="flex lg:hidden items-center gap-2">
             {user && <NotificationBell />}
             <button
-              className="text-white p-1"
+              ref={menuButton}
+              className="flex h-11 w-11 items-center justify-center text-white"
+              aria-controls={isMobileMenuOpen ? 'mobile-navigation' : undefined}
+              aria-expanded={isMobileMenuOpen}
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
               aria-label="Toggle menu"
               data-testid="nav-mobile-toggle"
@@ -251,8 +289,8 @@ export function Header() {
 
       {/* Mobile Menu Overlay */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-40 bg-[#0A1628] md:hidden pt-16 overflow-y-auto">
-          <nav className="flex flex-col p-6 gap-1">
+        <div className="fixed inset-0 z-40 bg-[#0A1628] lg:hidden pt-16 overflow-y-auto">
+          <nav id="mobile-navigation" aria-label="Mobile" className="flex flex-col p-6 gap-1">
             {/* Analyze Section */}
             <div className="mb-2">
               <p className="text-xs uppercase tracking-wider text-[#64748B] font-semibold px-4 mb-2">Analyze</p>
@@ -271,6 +309,20 @@ export function Header() {
             {/* Explore Section */}
             <div className="mb-2">
               <p className="text-xs uppercase tracking-wider text-[#64748B] font-semibold px-4 mb-2">Explore</p>
+              <Link
+                href="/calculators"
+                className="text-base font-medium py-3 px-4 rounded text-[#94A3B8] hover:text-white hover:bg-brand-800 transition-colors block"
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                Calculators
+              </Link>
+              <Link
+                href="/guides"
+                className="text-base font-medium py-3 px-4 rounded text-[#94A3B8] hover:text-white hover:bg-brand-800 transition-colors block"
+                onClick={() => setIsMobileMenuOpen(false)}
+              >
+                Guides
+              </Link>
               <Link
                 href="/products"
                 className="text-base font-medium py-3 px-4 rounded text-[#94A3B8] hover:text-white hover:bg-brand-800 transition-colors block"
@@ -307,6 +359,13 @@ export function Header() {
                 >
                   Dashboard
                 </Link>
+                <Link
+                  href="/history"
+                  className="block rounded px-4 py-3 text-base font-medium text-[#94A3B8] hover:bg-brand-800 hover:text-white"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  Analysis history
+                </Link>
                 {showInvestigations && (
                   <Link
                     href="/investigations"
@@ -337,17 +396,6 @@ export function Header() {
             <div className="mt-4 flex flex-col gap-3 border-t border-[#1F2937] pt-4">
               {!user ? (
                 <>
-                  <Button
-                    variant="ghost"
-                    size="lg"
-                    className="w-full text-[#94A3B8]"
-                    onClick={() => {
-                      setIsMobileMenuOpen(false);
-                      setIsAuthModalOpen(true);
-                    }}
-                  >
-                    Sign In
-                  </Button>
                   <Button
                     variant="default"
                     size="lg"

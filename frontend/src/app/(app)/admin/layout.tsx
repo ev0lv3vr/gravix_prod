@@ -2,9 +2,9 @@
 
 export const dynamic = 'force-dynamic';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Shield, BarChart3, Cpu, Users, Brain, Server } from 'lucide-react';
 
@@ -16,24 +16,18 @@ const sidebarLinks = [
   { href: '/admin/system', label: 'System', icon: Server },
 ];
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
+function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
-  const [query, setQuery] = useState<URLSearchParams>(new URLSearchParams());
 
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      setQuery(new URLSearchParams(window.location.search));
-    }
-  }, [pathname]);
-
-  const range = query.get('range') || '7d';
-  const startDate = query.get('start_date') || '';
-  const endDate = query.get('end_date') || '';
+  const range = searchParams.get('range') || '7d';
+  const startDate = searchParams.get('start_date') || '';
+  const endDate = searchParams.get('end_date') || '';
 
   const updateRange = (nextRange: string, nextStart?: string, nextEnd?: string) => {
-    const params = new URLSearchParams(query.toString());
+    const params = new URLSearchParams(searchParams.toString());
     params.set('range', nextRange);
     if (nextRange === 'custom') {
       if (nextStart) params.set('start_date', nextStart);
@@ -92,7 +86,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               return (
                 <Link
                   key={link.href}
-                  href={`${link.href}?${query.toString()}`}
+                  href={`${link.href}?${searchParams.toString()}`}
                   className={`flex items-center gap-3 px-3 py-2 rounded text-sm transition-colors ${
                     isActive
                       ? 'bg-brand-700 text-white'
@@ -142,5 +136,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         {children}
       </div>
     </div>
+  );
+}
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  // useSearchParams (here and in child pages) requires a Suspense boundary at
+  // build time; wrapping the inner layout satisfies it for every admin route.
+  return (
+    <Suspense
+      fallback={
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-text-secondary text-sm animate-pulse">Loading…</div>
+        </div>
+      }
+    >
+      <AdminLayoutInner>{children}</AdminLayoutInner>
+    </Suspense>
   );
 }

@@ -2,7 +2,7 @@
 
 import type { AuditLogEntry } from '@/lib/investigations';
 import { timeAgo } from './InvestigationHelpers';
-import { getTeamMemberName } from '@/lib/mock-investigations';
+import { useMemberName } from './InvestigationTeam';
 import { Badge } from '@/components/ui/badge';
 import { X, History, User } from 'lucide-react';
 
@@ -25,6 +25,7 @@ const EVENT_ICONS: Record<string, string> = {
 };
 
 export function AuditLogPanel({ entries, onClose }: AuditLogPanelProps) {
+  const getTeamMemberName = useMemberName();
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-end">
       <div className="bg-brand-900 border-l border-[#1F2937] h-full w-full max-w-lg overflow-y-auto shadow-2xl">
@@ -40,6 +41,7 @@ export function AuditLogPanel({ entries, onClose }: AuditLogPanelProps) {
           </button>
         </div>
 
+        {entries.length === 100 && <p className="px-6 pt-4 text-sm text-slate-400">Showing the latest 100 events.</p>}
         {/* Entries */}
         <div className="px-6 py-4">
           {entries.length === 0 ? (

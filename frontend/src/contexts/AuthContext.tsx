@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useState } from 'react';
+import { authReturnPath } from '@/lib/authReturn';
 import { supabase } from '@/lib/supabase';
 import { API_URL, SUPABASE_URL, TEST_MODE } from '@/lib/env';
 import type { User, Session, AuthError, AuthChangeEvent } from '@supabase/supabase-js';
@@ -11,12 +12,43 @@ interface AuthContextType {
   loading: boolean;
   signUp: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signIn: (email: string, password: string) => Promise<{ error: AuthError | null }>;
+  sendMagicLink: (email: string, returnTo?: string) => Promise<{ error: AuthError | null }>;
   signInWithGoogle: () => Promise<{ error: AuthError | null }>;
   resetPassword: (email: string) => Promise<{ error: AuthError | null }>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+/**
+ * Clear the custom localStorage keys that ApiClient uses as a fast-path auth
+ * header. These are written manually (not managed by @supabase/ssr, which uses
+ * cookies), so supabase.auth.signOut() does not remove them. Left behind, a
+ * still-unexpired token from a previous user would keep being sent — a
+ * cross-account exposure risk on shared browsers. Clear them on every auth
+ * transition so the next request re-derives the token from the live session.
+ */
+function clearFastPathAuthTokens() {
+  if (typeof window === 'undefined') return;
+  try {
+    const ref = SUPABASE_URL.match(/\/\/([^.]+)\./)?.[1] || '';
+    if (ref) localStorage.removeItem(`sb-${ref}-auth-token`);
+    localStorage.removeItem('supabase.auth.token');
+  } catch {
+    /* ignore */
+  }
+}
+
+function callbackUrl(returnTo?: string) {
+  const { origin, pathname } = window.location;
+  const url = new URL('/auth/callback', origin);
+  const template = new URLSearchParams(window.location.search).get('template');
+  const destination = pathname.endsWith('/report') && template === 'ford_global_8d'
+    ? pathname + '?template=ford_global_8d' : pathname;
+  const next = authReturnPath(returnTo ?? destination);
+  if (next !== '/dashboard') url.searchParams.set('next', next);
+  return url.toString();
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -26,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // E2E test bypass: if a test session is injected via addInitScript,
     // use it directly instead of going through Supabase auth.
-    if (typeof window !== 'undefined' && (window as any).__GRAVIX_TEST_SESSION__) {
+    if (TEST_MODE && typeof window !== 'undefined' && (window as any).__GRAVIX_TEST_SESSION__) {
       const testSession = (window as any).__GRAVIX_TEST_SESSION__ as Session;
       setSession(testSession);
       setUser(testSession.user);
@@ -55,6 +87,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(session?.user ?? null);
       setLoading(false);
 
+      // On any sign-in/sign-out transition, drop stale fast-path tokens so a
+      // previous user's token can't be reused. The next API call re-derives the
+      // current user's token via the slow path and backfills it.
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        clearFastPathAuthTokens();
+      }
+
       // Redirect to dashboard on sign in (handles both password and OAuth)
       if (event === 'SIGNED_IN' && session) {
         // Use setTimeout to let Supabase finish URL cleanup first
@@ -71,12 +110,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const maybeHoldoutTestAuth = async (email: string): Promise<{ error: AuthError | null } | null> => {
-    const host = typeof window !== 'undefined' ? window.location.hostname : '';
-    const isPreviewHost = host.includes('.vercel.app');
-    const testMode = TEST_MODE || isPreviewHost;
     const normalized = email.trim().toLowerCase();
     const isAllowed = normalized.startsWith('test-') && normalized.endsWith('@gravix.com');
-    if (!testMode || !isAllowed) return null;
+    if (!TEST_MODE || !isAllowed) return null;
 
     try {
       const res = await fetch(`${API_URL}/api/auth/test/session`, {
@@ -140,11 +176,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const test = await maybeHoldoutTestAuth(email);
     if (test) return test;
 
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.signUp({
       email,
       password,
       options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: callbackUrl(),
       },
     });
     return { error };
@@ -154,6 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const test = await maybeHoldoutTestAuth(email);
     if (test) return test;
 
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.signInWithPassword({
       email,
       password,
@@ -161,17 +199,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { error };
   };
 
+  const sendMagicLink = async (email: string, returnTo?: string) => {
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
+    const { error } = await supabase.auth.signInWithOtp({
+      email,
+      options: { emailRedirectTo: callbackUrl(returnTo) },
+    });
+    return { error };
+  };
+
   const signInWithGoogle = async () => {
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: callbackUrl(),
       },
     });
     return { error };
   };
 
   const resetPassword = async (email: string) => {
+    if (!supabase) return { error: { message: 'Authentication is unavailable. Please try again later.' } as AuthError };
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
       // After verifying the recovery token, route user to the password reset UI.
       redirectTo: `${window.location.origin}/auth/callback?next=/auth/reset`,
@@ -188,12 +237,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== 'undefined') {
       delete (window as any).__GRAVIX_TEST_SESSION__;
     }
+    clearFastPathAuthTokens();
     window.location.href = '/';
   };
 
   return (
     <AuthContext.Provider
-      value={{ user, session, loading, signUp, signIn, signInWithGoogle, resetPassword, signOut }}
+      value={{ user, session, loading, signUp, signIn, sendMagicLink, signInWithGoogle, resetPassword, signOut }}
     >
       {children}
     </AuthContext.Provider>

@@ -19,6 +19,13 @@ logger = logging.getLogger(__name__)
 CLAUDE_API_URL = "https://api.anthropic.com/v1/messages"
 
 
+def valid_confidence(value: object) -> float | None:
+    """Keep genuine scores, including zero. Missing data is not a prediction."""
+    if type(value) in (float, int) and 0 <= value <= 1:
+        return float(value)
+    return None
+
+
 async def _call_claude(
     system_prompt: str,
     user_prompt: str,
@@ -28,7 +35,7 @@ async def _call_claude(
 ) -> dict:
     """Call Claude API directly via httpx with retry logic."""
     headers = {
-        "x-api-key": settings.anthropic_api_key,
+        "x-api-key": settings.inference_key(),
         "anthropic-version": "2023-06-01",
         "content-type": "application/json",
     }
@@ -117,25 +124,30 @@ async def _call_claude(
 
             # Extract text content
             content = data.get("content", [])
-            if content and content[0].get("type") == "text":
-                text = content[0]["text"]
+            text = "".join(block.get("text", "") for block in content if block.get("type") == "text")
+            if text:
                 # Try to parse as JSON
                 try:
                     parsed = json.loads(text)
                     _write_audit_log(True, parsed)
                     return parsed
                 except json.JSONDecodeError:
-                    # Try to extract JSON from markdown code blocks
-                    if "```json" in text:
-                        json_str = text.split("```json")[1].split("```")[0].strip()
-                        parsed = json.loads(json_str)
-                        _write_audit_log(True, parsed)
-                        return parsed
-                    elif "```" in text:
-                        json_str = text.split("```")[1].split("```")[0].strip()
-                        parsed = json.loads(json_str)
-                        _write_audit_log(True, parsed)
-                        return parsed
+                    # Try to extract JSON from markdown code blocks. A truncated
+                    # or malformed fence must not crash the request — fall back to
+                    # returning the raw text so callers can handle it gracefully.
+                    try:
+                        if "```json" in text:
+                            json_str = text.split("```json")[1].split("```")[0].strip()
+                            parsed = json.loads(json_str)
+                            _write_audit_log(True, parsed)
+                            return parsed
+                        elif "```" in text:
+                            json_str = text.split("```")[1].split("```")[0].strip()
+                            parsed = json.loads(json_str)
+                            _write_audit_log(True, parsed)
+                            return parsed
+                    except (json.JSONDecodeError, IndexError):
+                        pass
                     _write_audit_log(True, {"raw_text": text})
                     return {"raw_text": text}
 
@@ -222,8 +234,8 @@ async def analyze_failure(analysis_data: dict) -> dict:
 
     # 6.4 — Confidence calibration
     try:
-        ai_confidence = result.get("confidence_score", 0.0)
-        if isinstance(ai_confidence, (int, float)) and patterns:
+        ai_confidence = valid_confidence(result.get("confidence_score"))
+        if ai_confidence is not None and patterns:
             calibrated, evidence_count = calibrate_confidence(ai_confidence, patterns)
             result["confidence_score"] = calibrated
             if evidence_count is not None:
@@ -296,8 +308,8 @@ async def generate_spec(spec_data: dict) -> dict:
 
     # 6.4 — Confidence calibration for specs
     try:
-        ai_confidence = result.get("confidence_score", 0.0)
-        if isinstance(ai_confidence, (int, float)) and patterns:
+        ai_confidence = valid_confidence(result.get("confidence_score"))
+        if ai_confidence is not None and patterns:
             calibrated, evidence_count = calibrate_confidence(ai_confidence, patterns)
             result["confidence_score"] = calibrated
             if evidence_count is not None:

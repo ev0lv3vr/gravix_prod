@@ -28,11 +28,28 @@ class Settings(BaseSettings):
 
     # Anthropic
     anthropic_api_key: str = ""
-    anthropic_model: str = "claude-sonnet-4-5-20250929"
+    anthropic_model: str = "claude-sonnet-5-5"
+    # Staging may check model access independently of paid generation.
+    staging_ai_enabled: bool = False
+
+    @property
+    def inference_enabled(self) -> bool:
+        return bool(self.anthropic_api_key.strip()) and (
+            self.environment.strip().lower() not in {"staging", "stage", "preview"}
+            or self.staging_ai_enabled
+        )
+
+    def inference_key(self) -> str:
+        if not self.inference_enabled:
+            raise RuntimeError("AI generation is disabled in this environment")
+        return self.anthropic_api_key
 
     # Email
     from_email: str = "noreply@gravix.com"
     resend_api_key: str = ""
+    # Shared secret for the inbound-email webhook. When set, requests must carry
+    # a matching X-Webhook-Secret header; leave empty only in non-prod.
+    email_inbound_secret: str = ""
 
     # Cron
     cron_secret: str = ""
@@ -52,6 +69,8 @@ class Settings(BaseSettings):
     stripe_webhook_secret: str = ""
     stripe_price_id_pro: str = ""
     stripe_price_id_team: str = ""
+    stripe_price_id_quality: str = ""
+    stripe_price_id_enterprise: str = ""
 
     # Holdout test auth (preview-only safety valve)
     enable_holdout_test_auth: bool = False

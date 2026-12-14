@@ -80,6 +80,7 @@ export const HUMIDITY_OPTIONS = [
 ];
 
 export const APPLICATION_METHODS = [
+  'Manual bottle',
   'Manual (brush/spatula)',
   'Bead dispensing',
   'Dot dispensing',
@@ -137,53 +138,3 @@ export const PLAN_LIMITS = {
   team: { analyses: 999999, specs: 999999 },
   enterprise: { analyses: 999999, specs: 999999 },
 };
-
-export const PRICING_TIERS = [
-  {
-    name: 'Free',
-    price: '$0',
-    period: 'forever',
-    analyses: 5,
-    specs: 5,
-    features: [
-      'Full AI results',
-      'Watermarked PDF',
-      'Last 5 analyses',
-    ],
-    cta: 'Start Free',
-    popular: false,
-  },
-  {
-    name: 'Pro',
-    price: '$49',
-    period: 'per month',
-    analyses: 'Unlimited',
-    specs: 'Unlimited',
-    features: [
-      'Everything in Free, plus:',
-      'Full exec summary',
-      'Clean PDF',
-      'Full history',
-      'Similar cases detail',
-      'Priority processing',
-    ],
-    cta: 'Upgrade to Pro',
-    popular: true,
-  },
-  {
-    name: 'Team',
-    price: '$149',
-    period: 'per month',
-    analyses: 'Unlimited',
-    specs: 'Unlimited',
-    features: [
-      'Everything in Pro, plus:',
-      '5 team seats',
-      'Shared workspace',
-      'API access',
-      'Branded reports',
-    ],
-    cta: 'Contact Sales',
-    popular: false,
-  },
-];

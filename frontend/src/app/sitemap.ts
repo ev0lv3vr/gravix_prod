@@ -1,49 +1,12 @@
-import { MetadataRoute } from 'next';
+import type { MetadataRoute } from 'next';
 import { APP_URL } from '@/lib/env';
+import { products, productPath } from '@/lib/catalog';
+import { guides } from '@/lib/guides';
 
-/**
- * Sitemap generation
- * Sprint 10.4: SEO optimization
- */
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = APP_URL;
-
   return [
-    {
-      url: baseUrl,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 1,
-    },
-    {
-      url: `${baseUrl}/pricing`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/about`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/contact`,
-      lastModified: new Date(),
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/privacy`,
-      lastModified: new Date(),
-      changeFrequency: 'yearly',
-      priority: 0.5,
-    },
-    {
-      url: `${baseUrl}/terms`,
-      lastModified: new Date(),
-      changeFrequency: 'yearly',
-      priority: 0.5,
-    },
-  ];
+    '', '/calculators', '/products', '/guides', '/pricing', '/about', '/contact', '/privacy', '/terms',
+    ...products.map(p => productPath(p.code)),
+    ...guides.map(g => `/guides/${g.slug}`),
+  ].map(path => ({ url: APP_URL + path }));
 }

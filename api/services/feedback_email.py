@@ -54,11 +54,13 @@ async def send_pending_followups() -> dict:
     window_start = (now - timedelta(days=8)).isoformat()
     window_end = (now - timedelta(days=6)).isoformat()
 
-    # Get completed analyses in the 6-8 day window
+    # Get completed analyses in the 6-8 day window that have not already had a
+    # follow-up sent (prevents duplicate emails across consecutive cron runs).
     analyses_result = (
         db.table("failure_analyses")
         .select("id, user_id, material_category, failure_mode, substrate_a, substrate_b, created_at")
         .eq("status", "completed")
+        .is_("followup_sent_at", "null")
         .gte("created_at", window_start)
         .lte("created_at", window_end)
         .execute()
@@ -107,6 +109,15 @@ async def send_pending_followups() -> dict:
                 "text": _build_email_body(analysis, frontend_url),
             })
             sent_count += 1
+            # Mark as sent so subsequent cron runs don't re-email this analysis.
+            try:
+                db.table("failure_analyses").update(
+                    {"followup_sent_at": now.isoformat()}
+                ).eq("id", analysis["id"]).execute()
+            except Exception as e:
+                logger.warning(
+                    f"Follow-up sent but failed to mark analysis {analysis['id']}: {e}"
+                )
         except Exception as e:
             logger.warning(f"Failed to send follow-up email for analysis {analysis['id']}: {e}")
 

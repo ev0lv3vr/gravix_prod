@@ -40,25 +40,11 @@ function normalizePlan(raw: string | undefined): PlanTier {
 // Plan pricing helpers
 // ---------------------------------------------------------------------------
 
-const PLAN_PRICES: Record<PlanTier, number> = {
-  free: 0,
-  pro: 79,
-  quality: 299,
-  enterprise: 799,
-};
-
 const PLAN_SEATS: Record<PlanTier, number> = {
   free: 1,
   pro: 1,
   quality: 3,
   enterprise: 10,
-};
-
-const SEAT_COSTS: Record<PlanTier, number> = {
-  free: 0,
-  pro: 0,
-  quality: 79,
-  enterprise: 49,
 };
 
 // ---------------------------------------------------------------------------
@@ -374,7 +360,7 @@ function OrganizationBrandingSection() {
         const raw = ref ? localStorage.getItem(`sb-${ref}-auth-token`) : null;
         const token = raw ? JSON.parse(raw)?.access_token : null;
         if (token) {
-          await fetch(`${API_URL}/v1/users/me/branding`, {
+          await fetch(`${API_URL}/users/me/branding`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: JSON.stringify(branding),
@@ -588,7 +574,9 @@ export default function SettingsPage() {
         if (profileData) {
           setName(profileData.name || '');
           setCompany(profileData.company || '');
-          setRole(profileData.role || '');
+          // The editable "Role / Title" field maps to job_title, not the
+          // access-control `role` column (which stores 'admin' for admins).
+          setRole(profileData.job_title || '');
         }
       } catch {
         // Silently fail; form fields stay empty
@@ -612,9 +600,6 @@ export default function SettingsPage() {
 
   // Seat info
   const totalSeats = PLAN_SEATS[plan];
-  const usedSeats = 1; // Mock: actual seat count would come from API
-  const seatCost = SEAT_COSTS[plan];
-  const planPrice = PLAN_PRICES[plan];
 
   const handleSaveProfile = async () => {
     setIsSaving(true);
@@ -799,11 +784,6 @@ export default function SettingsPage() {
               >
                 {planLabel} Plan
               </span>
-              {!isFreeUser && (
-                <span className="text-sm text-[#94A3B8] font-mono">
-                  ${planPrice}/mo
-                </span>
-              )}
             </div>
             {isFreeUser && (
               <Link href="/pricing" className="text-sm text-accent-500 hover:underline">
@@ -818,14 +798,14 @@ export default function SettingsPage() {
               <div className="flex items-center justify-between mb-1">
                 <span className="text-sm text-[#94A3B8]">Seats</span>
                 <span className="text-sm text-white font-mono">
-                  {usedSeats} of {totalSeats} used
+                  {totalSeats} included
                 </span>
               </div>
               <button
                 onClick={handleManageSubscription}
                 className="text-xs text-accent-500 hover:text-accent-400 transition-colors"
               >
-                Add Seat — ${seatCost}/mo →
+                Manage seats →
               </button>
             </div>
           )}
@@ -848,13 +828,8 @@ export default function SettingsPage() {
             )}
           </div>
 
-          {/* Next payment (for paid plans) */}
           {!isFreeUser && (
-            <div className="mb-4 text-xs text-[#64748B]">
-              <p>
-                Next payment: {new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })} — ${planPrice}.00
-              </p>
-            </div>
+            <p className="mb-4 text-sm text-slate-400">Check the billing portal for your renewal date and amount.</p>
           )}
 
           {/* Actions */}

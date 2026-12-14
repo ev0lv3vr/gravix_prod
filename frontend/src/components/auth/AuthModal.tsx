@@ -1,5 +1,6 @@
 'use client';
 
+import { PREVIEW_OFFLINE } from '@/lib/env';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Dialog,
@@ -12,17 +13,18 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Mail, Eye, EyeOff, Check, X as XIcon } from 'lucide-react';
+import { EmailCode } from './EmailCode';
+import { deliveryError } from '@/lib/emailSignIn';
 import { useAuth } from '@/contexts/AuthContext';
 
-type AuthView = 'sign-in' | 'sign-up' | 'forgot-password' | 'check-email' | 'reset-sent';
+type AuthView = 'sign-in' | 'sign-up' | 'forgot-password' | 'check-email' | 'magic-sent' | 'reset-sent';
 
 interface AuthModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Called after successful authentication (e.g. to auto-submit a saved form). */
-  onSuccess?: () => void;
   /** When true, shows microcopy that analysis data has been saved. Set when modal is triggered from a form submit. */
   fromFormSubmit?: boolean;
+  incomplete?: boolean;
 }
 
 function PasswordStrength({ password }: { password: string }) {
@@ -67,8 +69,9 @@ function StrengthRule({ met, label }: { met: boolean; label: string }) {
   );
 }
 
-export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = false }: AuthModalProps) {
+export function AuthModal({ open, onOpenChange, fromFormSubmit = false, incomplete = false }: AuthModalProps) {
   const [view, setView] = useState<AuthView>('sign-in');
+  const emailRef = useRef<HTMLInputElement>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -82,14 +85,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
   const [resendCountdown, setResendCountdown] = useState(0);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { user, signIn, signUp, signInWithGoogle, resetPassword } = useAuth();
-
-  // When user becomes authenticated while modal is open, trigger onSuccess callback
-  useEffect(() => {
-    if (user && open && onSuccess) {
-      onSuccess();
-    }
-  }, [user, open, onSuccess]);
+  const { user, signIn, signUp, sendMagicLink, signInWithGoogle, resetPassword } = useAuth();
 
   const resetForm = () => {
     setEmail('');
@@ -107,6 +103,18 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
     if (countdownRef.current) clearInterval(countdownRef.current);
     onOpenChange(false);
   };
+
+  // Analysis submissions wait for both the new session and its plan in
+  // useAnalysisAuth. Only an explicit dismissal should cancel that request.
+  useEffect(() => {
+    if (!open) {
+      resetForm();
+      setView('sign-in');
+      setSubmittedEmail('');
+    } else if (user && !fromFormSubmit) {
+      onOpenChange(false);
+    }
+  }, [user, open, fromFormSubmit, onOpenChange]);
 
   const switchView = (newView: AuthView) => {
     resetForm();
@@ -147,8 +155,24 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
     if (authError) {
       setError(authError.message || 'Invalid email or password');
       setIsLoading(false);
-    } else {
-      onOpenChange(false);
+    }
+  };
+
+  const handleMagicLink = async () => {
+    if (!emailRef.current?.reportValidity()) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await sendMagicLink(email.trim());
+      if (response.error) setError(deliveryError(response.error));
+      else {
+        setSubmittedEmail(email);
+        setView('magic-sent');
+      }
+    } catch {
+      setError('Could not send the link. Please try again.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -232,14 +256,15 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
     }
   };
 
-  const inputClass = 'h-11 bg-brand-900 border-[#374151] text-white placeholder:text-text-tertiary text-sm';
+  const inputClass = 'h-11 bg-brand-900 border-[#374151] text-white placeholder:text-text-tertiary min-w-0 text-base lg:text-sm';
 
   const PasswordToggle = () => (
     <button
       type="button"
+      aria-label={showPassword ? 'Hide password' : 'Show password'}
       tabIndex={-1}
       onClick={() => setShowPassword(!showPassword)}
-      className="absolute right-3 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text-secondary"
+      className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-text-secondary hover:text-text-secondary"
     >
       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
     </button>
@@ -250,7 +275,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
       type="button"
       variant="outline"
       size="lg"
-      className="w-full border-brand-600 text-white hover:bg-brand-700 h-12"
+      className="w-full whitespace-normal px-2 text-base sm:px-6 sm:text-lg border-brand-600 text-white hover:bg-brand-700 h-12"
       onClick={handleGoogleSignIn}
       disabled={isLoading}
     >
@@ -266,7 +291,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
 
   const ErrorMessage = () =>
     error ? (
-      <div className="text-sm text-danger bg-danger/10 border border-danger/20 rounded p-3">
+      <div role="alert" className="text-sm text-danger bg-danger/10 border border-danger/20 rounded p-3">
         {error}
       </div>
     ) : null;
@@ -280,9 +305,26 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
     </div>
   );
 
+  if (PREVIEW_OFFLINE) {
+    return (
+      <Dialog open={open} onOpenChange={handleClose}>
+        <DialogContent data-testid="auth-modal" closeTestId="auth-modal-close"
+          className="w-[calc(100%-2rem)] max-w-[440px] rounded-2xl border-brand-700 bg-brand-800 p-6">
+          <DialogTitle className="pr-6 text-xl text-white">Sign-in is paused on this preview</DialogTitle>
+          <DialogDescription className="text-sm text-text-secondary">
+            This preview has no test account service connected. You can still explore the public tools.
+            {fromFormSubmit && ' Your entries will stay in the form when you close this message.'}
+          </DialogDescription>
+          <Button onClick={handleClose}>{fromFormSubmit ? 'Return to form' : 'Continue browsing'}</Button>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent data-testid="auth-modal" className="sm:max-w-[440px] bg-brand-800 border-brand-700 rounded-2xl p-10">
+      <DialogContent aria-modal="true" data-testid="auth-modal" closeTestId="auth-modal-close"
+        className="grid-cols-1 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[440px] overflow-y-auto overscroll-contain bg-brand-800 border-brand-700 rounded-2xl px-4 py-6 min-[360px]:px-6 sm:p-10 [overflow-wrap:anywhere]">
         {/* Sign In */}
         {view === 'sign-in' && (
           <>
@@ -293,12 +335,13 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
               </DialogTitle>
             </div>
 
-            <div className="space-y-4 mt-4">
+            <div className="space-y-2 sm:mt-4 sm:space-y-4">
               <form onSubmit={handleSignIn} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="email" className="text-text-secondary">Email</Label>
                   <Input
                     id="email"
+                    ref={emailRef}
                     type="email"
                     placeholder="engineer@company.com"
                     value={email}
@@ -311,12 +354,12 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                 </div>
 
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <Label htmlFor="password" className="text-text-secondary">Password</Label>
                     <button
                       type="button"
                       onClick={() => switchView('forgot-password')}
-                      className="text-xs text-accent-500 hover:text-accent-400"
+                      className="max-lg:min-h-11 text-sm text-blue-300 hover:underline"
                     >
                       Forgot password?
                     </button>
@@ -330,7 +373,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                       onChange={(e) => setPassword(e.target.value)}
                       required
                       data-testid="auth-password"
-                      className={inputClass + ' pr-10'}
+                      className={inputClass + ' pr-11'}
                     />
                     <PasswordToggle />
                   </div>
@@ -349,6 +392,9 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                 </Button>
               </form>
 
+              <button type="button" className="w-full min-h-11 text-sm text-blue-300 hover:underline" disabled={isLoading} onClick={handleMagicLink}>
+                Send magic link
+              </button>
               <OrDivider />
               <GoogleButton />
 
@@ -357,7 +403,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                 <button
                   onClick={() => switchView('sign-up')}
                   data-testid="auth-signup-link"
-                  className="text-accent-500 hover:text-accent-400 font-medium"
+                  className="min-h-11 min-w-11 font-medium text-blue-300 hover:underline"
                 >
                   Sign up
                 </button>
@@ -365,7 +411,9 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
 
               {fromFormSubmit && (
                 <p className="text-xs text-text-tertiary text-center italic mt-2">
-                  Your analysis data is saved. Sign in to see your results instantly.
+                  {incomplete
+                    ? 'Sign in to continue your draft. Finish the required fields before running an analysis.'
+                    : 'Your inputs are saved. Sign in to run the analysis or close to keep editing.'}
                 </p>
               )}
             </div>
@@ -382,7 +430,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
               </DialogTitle>
             </div>
 
-            <div className="space-y-4 mt-4">
+            <div className="space-y-2 sm:mt-4 sm:space-y-4">
               <form onSubmit={handleSignUp} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="signup-email" className="text-text-secondary">Email</Label>
@@ -411,7 +459,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                       required
                       minLength={8}
                       data-testid="auth-signup-password"
-                      className={inputClass + ' pr-10'}
+                      className={inputClass + ' pr-11'}
                     />
                     <PasswordToggle />
                   </div>
@@ -452,7 +500,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                 Already have an account?{' '}
                 <button
                   onClick={() => switchView('sign-in')}
-                  className="text-accent-500 hover:text-accent-400 font-medium"
+                  className="min-h-11 min-w-11 font-medium text-blue-300 hover:underline"
                 >
                   Sign in
                 </button>
@@ -460,7 +508,9 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
 
               {fromFormSubmit && (
                 <p className="text-xs text-text-tertiary text-center italic mt-2">
-                  Your analysis data is saved. Sign in to see your results instantly.
+                  {incomplete
+                    ? 'Sign in to continue your draft. Finish the required fields before running an analysis.'
+                    : 'Your inputs are saved. Sign in to run the analysis or close to keep editing.'}
                 </p>
               )}
             </div>
@@ -480,7 +530,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
               </DialogDescription>
             </div>
 
-            <div className="space-y-4 mt-4">
+            <div className="space-y-2 sm:mt-4 sm:space-y-4">
               <form onSubmit={handleForgotPassword} className="space-y-4">
                 <div className="space-y-2">
                   <Label htmlFor="reset-email" className="text-text-secondary">Email</Label>
@@ -511,7 +561,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
               <p className="text-sm text-text-tertiary text-center">
                 <button
                   onClick={() => switchView('sign-in')}
-                  className="text-accent-500 hover:text-accent-400 font-medium"
+                  className="min-h-11 min-w-11 font-medium text-blue-300 hover:underline"
                 >
                   ← Back to sign in
                 </button>
@@ -535,6 +585,7 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
               Check your inbox and click the link to reset your password.
             </DialogDescription>
 
+            <EmailCode email={submittedEmail} reset />
             <ErrorMessage />
 
             <div className="flex flex-col gap-3 items-center mt-6">
@@ -564,20 +615,22 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
         )}
 
         {/* Check Email (after sign up) */}
-        {view === 'check-email' && (
+        {(view === 'check-email' || view === 'magic-sent') && (
           <div className="text-center py-8">
             <div className="flex justify-center mb-4">
               <div className="w-16 h-16 rounded-full bg-accent-500/10 flex items-center justify-center">
                 <Mail className="w-8 h-8 text-accent-500" />
               </div>
             </div>
-            <DialogTitle className="mb-2 text-white text-xl">Verify your email</DialogTitle>
+            <DialogTitle className="mb-2 text-white text-xl">{view === 'magic-sent' ? 'Check your inbox' : 'Verify your email'}</DialogTitle>
             <DialogDescription className="text-text-secondary">
-              Check your email to verify your account.
-              <br />
-              We sent a confirmation link to <strong className="text-white">{submittedEmail}</strong>.
+              {view === 'magic-sent' ? 'We sent a sign-in link to ' : 'Check your email to verify your account. We sent a confirmation link to '} <strong className="text-white">{submittedEmail}</strong>.
             </DialogDescription>
-            <div className="flex gap-3 justify-center mt-6">
+            <p className="mt-3 text-sm text-slate-300">
+              Open the newest email link or enter your code below.
+            </p>
+            <EmailCode email={submittedEmail} />
+            <div className="flex flex-wrap gap-3 justify-center mt-6">
               <Button
                 variant="ghost"
                 size="sm"
@@ -590,7 +643,6 @@ export function AuthModal({ open, onOpenChange, onSuccess, fromFormSubmit = fals
                 variant="ghost"
                 size="sm"
                 onClick={handleClose}
-                data-testid="auth-modal-close"
                 className="text-text-secondary hover:text-white"
               >
                 Close

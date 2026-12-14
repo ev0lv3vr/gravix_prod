@@ -11,6 +11,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-migrations:
+    name: Rehearse release migrations twice
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check legacy preferences and migration replay on a fresh service
+        env:
+          PGPASSWORD: local-ci-only
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: psql -X -h 127.0.0.1 -U postgres -d postgres -f database/tests/release.sql
+
   # ─── Frontend ──────────────────────────────────────────
   frontend-checks:
     name: Frontend (lint + types + build)
@@ -35,6 +56,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
+      - name: Test public tools
+        run: pnpm test
+
       - name: Type check
         run: pnpm run type-check
 
@@ -44,9 +68,10 @@ jobs:
       - name: Build
         run: pnpm run build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:3200
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
-          NEXT_PUBLIC_APP_URL: https://gravix.com
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_PUBLIC_API_URL: http://localhost:3400
 
   # ─── Backend ───────────────────────────────────────────
   backend-tests:
@@ -96,7 +121,7 @@ jobs:
   # ─── E2E ───────────────────────────────────────────────
   e2e-tests:
     name: E2E (Playwright)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [frontend-checks, backend-tests]
 
     steps:
@@ -121,16 +146,20 @@ jobs:
       - name: Build frontend
         run: cd frontend && pnpm run build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:3200
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
           NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_PUBLIC_API_URL: http://localhost:3400
+          NEXT_PUBLIC_TEST_MODE: "true"
 
       - name: Run E2E tests
         run: cd frontend && pnpm exec playwright test
         env:
-          NEXT_PUBLIC_SUPABASE_URL: https://test.supabase.co
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:3200
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-anon-key
           NEXT_PUBLIC_APP_URL: http://localhost:3000
+          NEXT_PUBLIC_API_URL: http://localhost:3400
+          NEXT_PUBLIC_TEST_MODE: "true"
 
       - name: Upload test report
         if: failure()

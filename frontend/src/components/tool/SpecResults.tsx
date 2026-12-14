@@ -53,7 +53,7 @@ interface SpecResultData {
     whenToUse: string;
   }>;
   matchingProducts?: MatchingProduct[];
-  confidenceScore: number;
+  confidenceScore: number | null;
   knowledgeEvidenceCount?: number;
   knownRisks?: string[];
   knownRiskData?: KnownRiskData;
@@ -126,11 +126,10 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
 
   /* ===== Component 2.6: Completed State ===== */
   if (status === 'success' && data) {
-    const pct = Math.round(data.confidenceScore * 100);
     return (
-      <div className="space-y-6 pb-24">
+      <div className="space-y-6 [overflow-wrap:anywhere]" data-testid="analysis-results">
         {/* 1. Summary header */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
           <div>
             <h2 className="text-2xl font-bold text-white">{data.recommendedSpec.materialType}</h2>
             <p className="text-sm text-[#94A3B8] mt-1">{data.recommendedSpec.chemistry}</p>
@@ -140,31 +139,35 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
               </p>
             )}
           </div>
-          <ConfidenceBadge score={pct} caseCount={data.knowledgeEvidenceCount} />
+          <ConfidenceBadge score={data.confidenceScore} caseCount={data.knowledgeEvidenceCount} />
         </div>
 
         {/* 2. Key properties */}
-        <div className="bg-brand-800 border border-[#1F2937] rounded-lg p-6">
-          <h3 className="text-sm font-semibold text-white mb-4">Key Properties</h3>
-          <div className="grid grid-cols-2 gap-3">
-            {Object.entries(data.productCharacteristics).map(([key, value]) => {
-              if (!value) return null;
-              const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
-              return (
-                <div key={key} className="py-2 border-b border-[#1F2937] last:border-0">
-                  <div className="text-xs text-[#64748B]">{label}</div>
-                  <div className="text-sm font-mono text-white">{value}</div>
-                </div>
-              );
-            })}
+        {Object.values(data.productCharacteristics).some(value => value && value !== 'Unknown') && (
+          <div className="bg-brand-800 border border-[#1F2937] rounded-lg p-6">
+            <h3 className="text-sm font-semibold text-white mb-4">Key Properties</h3>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {Object.entries(data.productCharacteristics).map(([key, value]) => {
+                if (!value || value === 'Unknown') return null;
+                const label = key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase());
+                return (
+                  <div key={key} className="py-2 border-b border-[#1F2937] last:border-0">
+                    <div className="text-xs text-[#64748B]">{label}</div>
+                    <div className="text-sm font-mono text-white">{value}</div>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* 3. Rationale */}
-        <div className="bg-brand-800 border border-[#1F2937] rounded-lg p-6">
-          <h3 className="text-sm font-semibold text-white mb-3">Rationale</h3>
-          <p className="text-sm text-[#94A3B8] leading-relaxed">{data.recommendedSpec.rationale}</p>
-        </div>
+        {data.recommendedSpec.rationale && (
+          <div className="bg-brand-800 border border-[#1F2937] rounded-lg p-6">
+            <h3 className="text-sm font-semibold text-white mb-3">Rationale</h3>
+            <p className="text-sm text-[#94A3B8] leading-relaxed">{data.recommendedSpec.rationale}</p>
+          </div>
+        )}
 
         {/* 4. Surface prep guidance */}
         {data.applicationGuidance.surfacePreparation.length > 0 && (
@@ -373,11 +376,11 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
         {specId && <FeedbackPrompt specId={specId} />}
 
         {/* 10. Action bar */}
-        <div className="fixed bottom-0 left-0 right-0 md:left-[calc(45%+1px)] bg-[#0A1628] border-t border-[#1F2937] p-4 z-50">
-          <div className="flex flex-col sm:flex-row gap-3">
+        <div className="border-t border-[#1F2937] pt-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               onClick={handleExportPdf}
               disabled={!specId || isExportingPdf}
             >
@@ -390,7 +393,7 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
             </Button>
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               asChild
             >
               <a href={buildExpertReviewMailto({
@@ -402,11 +405,11 @@ export function SpecResults({ status, data, specId, errorMessage, onNewAnalysis,
                 Request Expert Review
               </a>
             </Button>
-            <Button variant="outline" className="flex-1 min-h-[44px]" asChild>
+            <Button variant="outline" className="h-auto min-h-[44px] whitespace-normal py-2 text-center" asChild>
               <a href="/failure">Run Failure Analysis</a>
             </Button>
             {onNewAnalysis && (
-              <Button onClick={onNewAnalysis} className="flex-1 min-h-[44px]">New Spec</Button>
+              <Button onClick={onNewAnalysis} className="h-auto min-h-[44px] whitespace-normal py-2 text-center">New Spec</Button>
             )}
           </div>
         </div>

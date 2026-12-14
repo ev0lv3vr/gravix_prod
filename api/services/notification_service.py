@@ -33,11 +33,17 @@ def _is_quiet_hours(start: Optional[str], end: Optional[str]) -> bool:
 
 
 def _event_pref_enabled(prefs: dict, notification_type: str) -> bool:
-    """Map notification_type → notification_preferences columns."""
+    """Map notification_type → notification_preferences columns.
+
+    Columns must match what the API schema/router persist (see
+    schemas/notifications.py and migration 015), otherwise per-event opt-outs
+    are silently ignored because prefs.get() returns the default for an absent
+    key.
+    """
     mapping = {
-        "status_changed": "investigation_status_changed",
-        "new_comment": "comment_reply",
-        "mention": "comment_mention",
+        "status_changed": "status_changes",
+        "new_comment": "new_comments",
+        "mention": "new_comments",
         "action_assigned": "action_assigned",
         "team_member_added": "team_member_added",
         "investigation_closed": "investigation_closed",

@@ -5,7 +5,6 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from dependencies import get_current_user
-from config import settings
 from schemas.billing import (
     CheckoutRequest,
     CheckoutResponse,
@@ -17,6 +16,7 @@ from schemas.billing import (
     SeatInviteResponse,
 )
 from services.stripe_service import (
+    checkout_prices,
     create_checkout_session,
     create_portal_session,
     handle_webhook,
@@ -41,6 +41,8 @@ async def create_checkout(
             cancel_url=data.cancel_url,
         )
         return CheckoutResponse(checkout_url=checkout_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as e:
         logger.exception(f"Checkout session creation failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to create checkout session")
@@ -100,13 +102,14 @@ async def update_seats(
     try:
         checkout_url = create_checkout_session(
             user=user,
-            # Use Team price for seat scaling by default.
-            price_id=settings.stripe_price_id_team,
+            price_id=checkout_prices()["quality"],
             success_url=data.success_url,
             cancel_url=data.cancel_url,
             quantity=data.seats,
         )
         return SeatUpdateResponse(checkout_url=checkout_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as e:
         logger.exception(f"Seat update checkout failed: {e}")
         raise HTTPException(status_code=500, detail="Failed to create seat update checkout")

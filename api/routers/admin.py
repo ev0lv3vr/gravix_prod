@@ -262,7 +262,9 @@ async def admin_update_user(
             raise HTTPException(status_code=400, detail="Invalid plan value")
         update_fields["plan"] = data.plan
     if data.role is not None:
-        if data.role not in ("admin", "user", ""):
+        # Only 'user'/'admin' satisfy the users_role_check constraint; '' would
+        # pass here and then 500 on the DB write.
+        if data.role not in ("admin", "user"):
             raise HTTPException(status_code=400, detail="Invalid role value")
         update_fields["role"] = data.role
 

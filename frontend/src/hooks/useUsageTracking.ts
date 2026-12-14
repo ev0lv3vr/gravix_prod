@@ -20,7 +20,7 @@ interface UsageData {
  * The backend increments on /analyze and /specify calls. PlanContext polls
  * /users/me/usage every 60s to refresh.
  */
-export function useUsageTracking(): UsageData {
+export function useUsageTracking(kind: 'analysis' | 'spec' = 'analysis'): UsageData {
   const { user } = useAuth();
   const { plan, usage, isAdmin } = usePlan();
 
@@ -36,8 +36,8 @@ export function useUsageTracking(): UsageData {
 
   // Free tier — read from backend via PlanContext
   if (usage) {
-    const used = usage.analyses_used ?? 0;
-    const limit = usage.analyses_limit ?? 5;
+    const used = (kind === 'spec' ? usage.specs_used : usage.analyses_used) ?? 0;
+    const limit = (kind === 'spec' ? usage.specs_limit : usage.analyses_limit) ?? 5;
     const remaining = Math.max(0, limit - used);
     return {
       used,

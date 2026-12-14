@@ -39,7 +39,7 @@ interface SimilarCaseItem {
 interface FailureResultData {
   diagnosis: {
     topRootCause: string;
-    confidence: number;
+    confidence: number | null;
     explanation: string;
   };
   rootCauses: Array<{
@@ -56,7 +56,7 @@ interface FailureResultData {
   longTermSolutions: string[];
   preventionPlan: string[];
   similarCases?: SimilarCaseItem[];
-  confidenceScore: number;
+  confidenceScore: number | null;
   knowledgeEvidenceCount?: number;
   // Phase 3: Visual analysis results
   visualAnalysis?: VisualAnalysisItem[];
@@ -130,17 +130,16 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
 
   /* Completed State (Component 3.2) */
   if (status === 'success' && data) {
-    const pct = Math.round(data.confidenceScore * 100);
     return (
-      <div className="space-y-6 pb-24">
+      <div className="space-y-6 [overflow-wrap:anywhere]" data-testid="analysis-results">
         {/* 1. Diagnosis summary */}
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col items-start justify-between gap-4 sm:flex-row">
           <div>
             <div className="text-xs text-[#64748B] mb-1">Primary root cause</div>
             <h2 className="text-2xl font-bold text-white">{data.diagnosis.topRootCause}</h2>
             <p className="text-sm text-[#94A3B8] mt-2">{data.diagnosis.explanation}</p>
           </div>
-          <ConfidenceBadge score={pct} caseCount={data.knowledgeEvidenceCount} />
+          <ConfidenceBadge score={data.confidenceScore} caseCount={data.knowledgeEvidenceCount} />
         </div>
 
         {/* 2. Root cause cards (ranked) */}
@@ -154,7 +153,7 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
                   rc.rank === 1 ? 'bg-accent-500' : 'bg-[#374151]'
                 )}>{rc.rank}</div>
                 <div className="flex-1">
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
                     <span className="text-sm font-semibold text-white">{rc.cause}</span>
                     {typeof rc.confidence === 'number' && (
                       <span className={cn('text-xs font-mono px-2 py-0.5 rounded',
@@ -283,15 +282,15 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
         {/* 8. Create 8D Investigation cross-link */}
         {analysisId && (
           <div className="bg-brand-800 border border-accent-500/30 rounded-lg p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <ClipboardList className="w-5 h-5 text-accent-500" />
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex items-start gap-3">
+                <ClipboardList className="h-5 w-5 shrink-0 text-accent-500" />
                 <div>
                   <h3 className="text-sm font-semibold text-white">Start an 8D Investigation</h3>
                   <p className="text-xs text-[#94A3B8]">Turn this analysis into a formal 8D investigation with action tracking and sign-off.</p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" asChild>
+              <Button variant="outline" className="h-auto min-h-[44px] shrink-0 whitespace-normal py-2 text-center" asChild>
                 <Link href={`/investigations/new?analysis_id=${analysisId}`}>
                   Create 8D Investigation →
                 </Link>
@@ -304,11 +303,11 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
         {analysisId && <FeedbackPrompt analysisId={analysisId} />}
 
         {/* 10. Action bar */}
-        <div className="fixed bottom-0 left-0 right-0 md:left-[calc(45%+1px)] bg-[#0A1628] border-t border-[#1F2937] p-4 z-50">
-          <div className="flex flex-col sm:flex-row gap-3">
+        <div className="border-t border-[#1F2937] pt-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               onClick={handleExportPdf}
               disabled={!analysisId || isExportingPdf}
             >
@@ -321,7 +320,7 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
             </Button>
             <Button 
               variant="outline" 
-              className="flex-1 min-h-[44px]"
+              className="h-auto min-h-[44px] whitespace-normal py-2 text-center"
               asChild
             >
               <a href={buildExpertReviewMailto({
@@ -334,10 +333,10 @@ export function FailureResults({ status, data, analysisId, errorMessage, onNewAn
               </a>
             </Button>
             {onRunSpecAnalysis && (
-              <Button onClick={onRunSpecAnalysis} variant="outline" className="flex-1 min-h-[44px]">Run Spec Analysis →</Button>
+              <Button onClick={onRunSpecAnalysis} variant="outline" className="h-auto min-h-[44px] whitespace-normal py-2 text-center">Run Spec Analysis →</Button>
             )}
             {onNewAnalysis && (
-              <Button onClick={onNewAnalysis} className="flex-1 min-h-[44px]">New Analysis</Button>
+              <Button onClick={onNewAnalysis} className="h-auto min-h-[44px] whitespace-normal py-2 text-center">New Analysis</Button>
             )}
           </div>
         </div>

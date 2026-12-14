@@ -1,11 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
 import { ToolLayout } from '@/components/layout/ToolLayout';
 import { SpecForm, type SpecFormData } from '@/components/tool/SpecForm';
 import { SpecResults, type SpecResultData } from '@/components/tool/SpecResults';
 import { UpgradeModal } from '@/components/shared/UpgradeModal';
 import { AuthModal } from '@/components/auth/AuthModal';
+import { useRetryDelay } from '@/hooks/useRetryDelay';
+import { useAnalysisAuth } from '@/hooks/useAnalysisAuth';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUsageTracking } from '@/hooks/useUsageTracking';
 import { usePlan } from '@/contexts/PlanContext';
@@ -14,20 +16,15 @@ import { UsageCounter } from '@/components/shared/UsageCounter';
 
 type Status = 'idle' | 'loading' | 'complete' | 'error';
 
-const STORAGE_KEY = 'gravix_spec_form';
-const AUTO_SUBMIT_KEY = 'gravix_spec_auto_submit';
-
 export default function SpecToolPage() {
+  const { seconds, handleThrottle } = useRetryDelay();
   const [status, setStatus] = useState<Status>('idle');
   const [resultData, setResultData] = useState<SpecResultData | null>(null);
   const [specId, setSpecId] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
-  const autoSubmitTriggered = useRef(false);
-
   const { user } = useAuth();
-  const { isExhausted } = useUsageTracking();
+  const { isExhausted } = useUsageTracking('spec');
   const { plan, refreshPlan } = usePlan();
 
   // Core submission logic (no auth check — caller is responsible)
@@ -143,7 +140,7 @@ export default function SpecToolPage() {
           whenToUse: 'See advantages/disadvantages',
         })),
         matchingProducts: matchingProducts,
-        confidenceScore: response.confidence_score || response.confidenceScore || 0.85,
+        confidenceScore: response.confidence_score ?? response.confidenceScore ?? null,
         knowledgeEvidenceCount: response.knowledge_evidence_count ?? response.knowledgeEvidenceCount ?? undefined,
         knownRisks: response.known_risks || response.knownRisks || undefined,
         knownRiskData: (() => {
@@ -171,65 +168,22 @@ export default function SpecToolPage() {
       setStatus('complete');
       // Refresh plan/usage from backend so UsageCounter updates immediately
       refreshPlan();
-
-      // Clear saved form state on success
-      try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem(AUTO_SUBMIT_KEY); } catch { /* noop */ }
     } catch (err) {
       console.error('Spec generation error:', err);
-      // 429 (rate limit) or 403 (plan gate) → show upgrade modal instead of error
-      if (err instanceof ApiError && (err.status === 429 || err.status === 403)) {
+      // Only a monthly quota warrants an upgrade. A short throttle is retryable.
+      if (err instanceof ApiError && err.status === 429 && /monthly/i.test(err.message)) {
+        void refreshPlan();
         setUpgradeModalOpen(true);
         setStatus('idle');
       } else {
+        handleThrottle(err);
         setErrorMessage(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
         setStatus('error');
       }
     }
-  }, [isExhausted, user, refreshPlan]);
+  }, [isExhausted, refreshPlan, handleThrottle]);
 
-  // Public submit handler — gates on auth
-  const handleSubmit = async (formData: SpecFormData) => {
-    if (!user) {
-      // Save form state to localStorage so it survives the auth flow
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(formData));
-        localStorage.setItem(AUTO_SUBMIT_KEY, 'true');
-      } catch { /* noop */ }
-      setAuthModalOpen(true);
-      return;
-    }
-    await executeSubmit(formData);
-  };
-
-  // After auth success: restore form and auto-submit
-  const handleAuthSuccess = useCallback(() => {
-    setAuthModalOpen(false);
-    try {
-      const shouldAutoSubmit = localStorage.getItem(AUTO_SUBMIT_KEY);
-      const savedForm = localStorage.getItem(STORAGE_KEY);
-      if (shouldAutoSubmit && savedForm) {
-        const formData = JSON.parse(savedForm) as SpecFormData;
-        localStorage.removeItem(AUTO_SUBMIT_KEY);
-        executeSubmit(formData);
-      }
-    } catch { /* noop */ }
-  }, [executeSubmit]);
-
-  // Auto-submit on page load if user just authenticated (e.g., after OAuth redirect)
-  useEffect(() => {
-    if (user && !autoSubmitTriggered.current) {
-      try {
-        const shouldAutoSubmit = localStorage.getItem(AUTO_SUBMIT_KEY);
-        const savedForm = localStorage.getItem(STORAGE_KEY);
-        if (shouldAutoSubmit && savedForm) {
-          autoSubmitTriggered.current = true;
-          const formData = JSON.parse(savedForm) as SpecFormData;
-          localStorage.removeItem(AUTO_SUBMIT_KEY);
-          executeSubmit(formData);
-        }
-      } catch { /* noop */ }
-    }
-  }, [user, executeSubmit]);
+  const auth = useAnalysisAuth('spec', executeSubmit);
 
   const handleNewAnalysis = () => { setStatus('idle'); setResultData(null); setSpecId(null); setErrorMessage(null); };
 
@@ -238,11 +192,15 @@ export default function SpecToolPage() {
   return (
     <>
       <ToolLayout
-        formPanel={<><UsageCounter /><SpecForm onSubmit={handleSubmit} isLoading={status === 'loading'} /></>}
+        formPanel={<>
+          <UsageCounter kind="spec" />
+          {status === 'error' && <p role="alert" className="mb-4 text-amber-200">{errorMessage}</p>}
+          <SpecForm key={auth.restored ? 'restored' : 'new'} initialData={auth.restored} onSubmit={auth.submit} retrySeconds={seconds} isLoading={status === 'loading'} />
+        </>}
         resultsPanel={<SpecResults status={resultsStatus} data={resultData} specId={specId} errorMessage={errorMessage} onNewAnalysis={handleNewAnalysis} isFree={!user || plan === 'free'} />}
       />
-      <UpgradeModal open={upgradeModalOpen} onOpenChange={setUpgradeModalOpen} onUpgrade={() => window.location.href = '/pricing'} />
-      <AuthModal open={authModalOpen} onOpenChange={setAuthModalOpen} onSuccess={handleAuthSuccess} fromFormSubmit />
+      <UpgradeModal kind="spec" open={upgradeModalOpen} onOpenChange={setUpgradeModalOpen} onUpgrade={() => window.location.href = '/pricing'} />
+      <AuthModal open={auth.open} onOpenChange={auth.onOpenChange} incomplete={auth.incomplete} fromFormSubmit />
     </>
   );
 }

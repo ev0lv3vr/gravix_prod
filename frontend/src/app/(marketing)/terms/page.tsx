@@ -1,12 +1,10 @@
 'use client';
 
-import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 
 export default function TermsPage() {
   return (
     <div className="flex min-h-screen flex-col bg-[#0A1628]">
-      <Header />
 
       <div className="container mx-auto px-6 py-20 max-w-3xl">
         <h1 className="text-3xl font-bold text-white mb-8">Terms of Service</h1>
@@ -47,11 +45,9 @@ export default function TermsPage() {
             Access continues until the end of your current billing period. Refunds are handled on a
             case-by-case basis.
           </p>
-          <ul className="text-[#94A3B8] list-disc pl-6 space-y-1">
-            <li>Free: 5 analyses/specs per month</li>
-            <li>Pro ($79/mo): Unlimited analyses and specs</li>
-            <li>Team ($149/mo): Unlimited analyses, 5 seats, shared workspace</li>
-          </ul>
+          <p className="leading-relaxed text-slate-400">
+            Review plan pricing and included features before subscribing. Your checkout shows the recurring charge.
+          </p>
 
           <h2 className="text-xl font-semibold text-white mt-8">6. Intellectual Property</h2>
           <p className="text-[#94A3B8] leading-relaxed">
